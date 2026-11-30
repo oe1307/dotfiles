@@ -128,6 +128,7 @@ return {
                 zsh = { "shfmt_zsh" },
                 dockerfile = { "dockerfmt" },
                 tex = { "latexindent" },
+                bib = { "latexindent" },
                 ["*"] = { "trim_whitespace" },
             },
             formatters = {
