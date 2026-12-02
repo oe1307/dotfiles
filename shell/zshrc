@@ -135,7 +135,14 @@ alias pin="uv pip install"
 alias bb="brew upgrade && cat '$XDG_CONFIG_HOME/homebrew/${os}_Brewfile.rb' | brew bundle --file=-"
 alias zbb="cd $HOME/.config/homebrew && zb bundle && cd - >/dev/null;"
 alias bbc="brew cleanup && cat '$XDG_CONFIG_HOME/homebrew/${os}_Brewfile.rb' | brew bundle cleanup --file=-"
-alias checkpy='ruff check --fix --unsafe-fixes .; ruff format .; uv run basedpyright;'
+unalias checkpy 2>/dev/null || true
+checkpy() {
+    local status_code=0
+    ruff check --fix --unsafe-fixes . || status_code=1
+    ruff format . || status_code=1
+    uv run basedpyright || status_code=1
+    return "$status_code"
+}
 alias cb='ln -sf .build/compile_commands.json compile_commands.json; cmake -S . -B .build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -G Ninja -DPython_EXECUTABLE="$(git rev-parse --show-toplevel)/.venv/bin/python"'
 alias cdev="cmake --build .build -j 16"
 alias latexindent="latexindent -s -w -c ~/.cache/latexindent **/*.tex"
