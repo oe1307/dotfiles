@@ -156,7 +156,6 @@ return {
                     basedpyright = {
                         analysis = {
                             diagnosticMode = "openFilesOnly",
-                            typeCheckingMode = "standard",
                             inlayHints = {
                                 variableTypes = true,
                                 callArgumentNames = true,
@@ -252,7 +251,6 @@ return {
         config = function()
             local lint = require("lint")
             lint.linters_by_ft = {
-                python = { "mypy" },
                 -- verilog = { "verible" },
                 -- systemverilog = { "verible" },
             }
