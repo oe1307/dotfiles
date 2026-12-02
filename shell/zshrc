@@ -159,10 +159,38 @@ if hash htop 2>/dev/null; then alias top="htop"; else echo "htop not found"; fi
 if hash nvim 2>/dev/null; then alias vim="nvim -O"; else echo "nvim not found"; fi
 if hash rip 2>/dev/null; then alias rm="rip"; else echo "rip2 not found"; fi
 if hash pbcopy >/dev/null 2>&1 || hash xclip >/dev/null 2>&1 || hash clip >/dev/null 2>&1; then :; else echo " clip command not found"; fi
-if hash nohup >/dev/null 2>&1; then detach() {
-    local cmd="$*"
-    nohup bash -c 'cmd="$1"; shift; "$@"; status=$?; ~/.ssh/bin/notify.sh "$cmd end"; exit "$status"' _ "$cmd" "$@" >nohup_$(date +%Y%m%d_%H%M%S).log 2>&1 </dev/null &|
-}; fi
+if hash nohup >/dev/null 2>&1; then
+    detach() {
+        if (( $# == 0 )); then
+            echo "Usage: detach <command> [args...]" >&2
+            return 1
+        fi
+
+        local cmd="$*"
+        local webhook
+
+        # Resolve the webhook while the controlling terminal is available.
+        if ! webhook="$(bash "$HOME/.ssh/bin/bitwarden-password.sh" "Discord - Webhook")" || [[ -z "$webhook" ]]; then
+            echo "Failed to retrieve Discord webhook; job not started." >&2
+            return 1
+        fi
+
+        # Keep the secret out of the background command line and environment.
+        builtin printf '%s\n' "$webhook" | nohup bash -c '
+            unset -v webhook DISCORD_WEBHOOK_URL
+            IFS= read -r webhook && [[ -n "$webhook" ]] || exit 1
+            exec </dev/null
+
+            cmd="$1"
+            shift
+            "$@"
+            status=$?
+
+            DISCORD_WEBHOOK_URL="$webhook" "$HOME/.ssh/bin/notify.sh" "$cmd end"
+            exit "$status"
+        ' _ "$cmd" "$@" >nohup_$(date +%Y%m%d_%H%M%S).log 2>&1 &|
+    }
+fi
 if hash podman >/dev/null 2>&1; then
     podman_socket=$(podman machine inspect --format '{{.ConnectionInfo.PodmanSocket.Path}}' 2>/dev/null)
     if [[ -n "$podman_socket" ]]; then export DOCKER_HOST="unix://$podman_socket"; fi
