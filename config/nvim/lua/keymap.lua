@@ -73,15 +73,6 @@ keymap.set("n", "<C-p>", function()
     vim.wo.number = not vim.wo.number
 end, { silent = true })
 
--- python keymap
-vim.api.nvim_create_autocmd("FileType", {
-    pattern = "python",
-    callback = function(ev)
-        local opts = { buffer = ev.buf, silent = true }
-        keymap.set("n", "<C-s>", "obreakpoint()<Esc>h", opts)
-    end,
-})
-
 -- lua keymap
 vim.api.nvim_create_autocmd("FileType", {
     pattern = "lua",

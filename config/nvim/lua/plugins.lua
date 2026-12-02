@@ -150,15 +150,19 @@ return {
         dependencies = { "hrsh7th/cmp-nvim-lsp" },
         config = function()
             local cap = require("cmp_nvim_lsp").default_capabilities()
-            vim.lsp.config("pyright", {
+            vim.lsp.config("basedpyright", {
                 capabilities = cap,
-                init_options = {
-                    disablePullDiagnostics = true,
-                },
                 settings = {
-                    python = {
+                    basedpyright = {
                         analysis = {
                             diagnosticMode = "openFilesOnly",
+                            typeCheckingMode = "standard",
+                            inlayHints = {
+                                variableTypes = true,
+                                callArgumentNames = true,
+                                functionReturnTypes = true,
+                                genericTypes = true,
+                            },
                         },
                     },
                 },
@@ -170,10 +174,13 @@ return {
                     local python = config.root_dir .. "/.venv/bin/python"
 
                     if vim.fn.executable(python) == 1 then
-                        config.settings.python.pythonPath = python
+                        config.settings.python = {
+                            pythonPath = python,
+                        }
                     end
                 end,
             })
+            vim.lsp.config("ruff", { capabilities = cap })
             vim.lsp.config("clangd", {
                 capabilities = cap,
                 cmd = {
@@ -207,7 +214,13 @@ return {
             })
             -- vim.lsp.config("verible", { capabilities = cap })
 
-            vim.lsp.enable({ "pyright", "lua_ls", "clangd", "texlab" })
+            vim.lsp.enable({
+                "basedpyright",
+                "ruff",
+                "lua_ls",
+                "clangd",
+                "texlab",
+            })
 
             vim.diagnostic.config({
                 signs = {
@@ -239,7 +252,7 @@ return {
         config = function()
             local lint = require("lint")
             lint.linters_by_ft = {
-                python = { "ruff", "mypy" },
+                python = { "mypy" },
                 -- verilog = { "verible" },
                 -- systemverilog = { "verible" },
             }
