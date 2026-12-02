@@ -1,273 +1,83 @@
 #!/bin/sh
-# Conservative ZeroBrew cleanup. Uses only sh and standard system utilities.
 set -eu
-export LC_ALL=C
-
+zb_common=$(dirname "$0")/common
+. "$zb_common/load.sh"
+. "$zb_common/bundle.sh"
 usage() {
-    cat <<'EOF'
-Usage: zb bundle cleanup [-f FILE] [-n | --force --all-deps-listed]
-
-  -f, --file FILE     Keep manifest (default: Brewfile)
-  -n, --dry-run      Preview only (default)
-  --force            Remove packages outside the keep list
-  --all-deps-listed  Assert ALL required dependencies are in the keep list
-  -h, --help         Show this help
-
-Core formula aliases and old names are resolved using ZeroBrew's local
-metadata cache (read-only; sqlite3 required only for alias lookup).
-Dependencies are NOT resolved automatically. The preview may include
-required dependencies. Use a complete, reviewed keep manifest before applying.
-Only ZeroBrew packages are affected; zb gc is never run.
-EOF
+    cat <<'USAGE'
+Usage: zb bundle cleanup [-f FILE] [-n | --force] [--explain]
+  -f, --file FILE  Brewfile (default: Brewfile)
+  -n, --dry-run    Preview only (default)
+  --force          Uninstall verified removal candidates
+  --explain        Show retained runtime dependencies and their parents
+  -h, --help       Show this help
+Uses local ZeroBrew metadata. Any unknown package, version/hash mismatch,
+missing dependency or unresolved root blocks deletion. Review tools used
+outside the Brewfile before applying. Never runs zb gc.
+USAGE
 }
-
-die() {
-    printf 'error: %s\n' "$*" >&2; exit 1
-}
-usage_error() {
-    printf 'error: %s\n' "$*" >&2
-    usage >&2; exit 2
-}
-
 manifest=Brewfile
-force=0
-dry_run=0
-all_deps=0
+force=0 dry=0 explain=0
 while [ "$#" -gt 0 ]; do
     case "$1" in
-    -f | --file)
-        [ "$#" -ge 2 ] || usage_error "$1 requires a file"
-        manifest=$2; shift 2
-        ;;
-    --file=*)
-        manifest=${1#--file=}; shift
-        ;;
-    -n | --dry-run)
-        dry_run=1; shift
-        ;;
-    --force)
-        force=1; shift
-        ;;
-    --all-deps-listed)
-        all_deps=1; shift
-        ;;
-    -h | --help)
-        usage; exit 0
-        ;;
-    *) usage_error "unknown argument: $1" ;;
+        -f|--file) [ "$#" -ge 2 ] || zb_die "$1 requires a file"; manifest=$2; shift 2 ;;
+        --file=*) manifest=${1#*=}; shift ;;
+        -n|--dry-run) dry=1; shift ;;
+        --force) force=1; shift ;;
+        --explain) explain=1; shift ;;
+        --all-deps-listed) printf '%s\n' 'warning: --all-deps-listed is obsolete; verification cannot be bypassed' >&2; shift ;;
+        -h|--help) usage; exit 0 ;;
+        *) zb_die "unknown argument: $1" ;;
     esac
 done
-[ -n "$manifest" ] || usage_error 'empty file path'
-[ "$force" -eq 0 ] || [ "$dry_run" -eq 0 ] || usage_error '--force conflicts with --dry-run'
-[ "$force" -eq 0 ] || [ "$all_deps" -eq 1 ] || usage_error '--force requires --all-deps-listed'
-
-native=${ZB_PLUGIN_ZB:-zb}
-command -v "$native" >/dev/null 2>&1 || die "ZeroBrew executable not found: $native"
-# Use a slash in manifest paths to avoid awk treating e.g. a=b as an assignment.
-case "$manifest" in /*) ;; *) manifest=./$manifest ;; esac
-[ -f "$manifest" ] && [ -r "$manifest" ] || die "cannot read manifest: $manifest"
-
-# Private temporary files; never modify ZeroBrew database or store directly.
-umask 077
-tmp=$(mktemp -d "${TMPDIR:-/tmp}/zb-cleanup.XXXXXXXX") || die 'cannot create temporary directory'
-trap 'rm -rf -- "$tmp"' 0
-trap 'exit 129' HUP
-trap 'exit 130' INT
-trap 'exit 143' TERM
-
-# Parse a deliberately small, non-executable subset of the Brewfile DSL.
-# Unknown syntax, Ruby code, and options are rejected instead of ignored.
-# The native dump emits brew "cask:foo" for installed casks.
-parse_manifest() {
-    input=$1
-    output=$2
-    empty_ok=$3
-    [ -f "$input" ] && [ -r "$input" ] || die "cannot read manifest: $input"
-    if ! awk -v empty_ok="$empty_ok" '
-        BEGIN {
-            atom = "[A-Za-z0-9][A-Za-z0-9_.+@-]*"
-            plain = "^(" atom "|" atom "/" atom "/" atom ")$"
-            cask = "^cask:" atom "$"
-            tap = "^" atom "/" atom "$"
-            sq = sprintf("%c", 39)
-        }
-        function fail(message) {
-            printf "error: %s:%d: %s\n", FILENAME, FNR, message > "/dev/stderr"
-            failed = 1
-            exit 1
-        }
-        function trim(s) {
-            sub(/^[[:space:]]+/, "", s)
-            sub(/[[:space:]]+$/, "", s)
-            return s
-        }
-        function normalize(s) {
-            if (s ~ /^homebrew\/core\//) sub(/^homebrew\/core\//, "", s)
-            else if (s ~ /^homebrew\/cask\//) sub(/^homebrew\/cask\//, "cask:", s)
-            return s
-        }
-        {
-            line = trim($0)
-            if (line == "" || line ~ /^#/) next
-            kind = ""
-            if (line ~ /^(brew|cask|tap)[[:space:]]+/) {
-                kind = line
-                sub(/[[:space:]].*$/, "", kind)
-                rest = trim(substr(line, length(kind) + 1))
-                quote = substr(rest, 1, 1)
-                if (quote != "\"" && quote != sq) fail("expected a quoted package or tap name")
-                rest = substr(rest, 2)
-                end = index(rest, quote)
-                if (!end) fail("unterminated quoted name")
-                name = substr(rest, 1, end - 1)
-                tail = trim(substr(rest, end + 1))
-                if (tail != "" && tail !~ /^#/) fail("unsupported Brewfile options or Ruby syntax")
-                if (kind == "tap") {
-                    if (name !~ tap) fail("invalid tap name")
-                    next
-                }
-                if (kind == "cask") {
-                    sub(/^homebrew\/cask\//, "", name)
-                    if (name !~ ("^" atom "$")) fail("invalid cask name")
-                    name = "cask:" name
-                }
-            } else {
-                name = line
-                sub(/#.*/, "", name)
-                name = trim(name)
-                if (name == "brew" || name == "cask" || name == "tap") fail("incomplete directive")
-            }
-            # Validate before normalization too, to reject malformed qualified names.
-            if (name !~ plain && name !~ cask) fail("invalid package name or unsupported Brewfile syntax")
-            name = normalize(name)
-            if (name !~ plain && name !~ cask) fail("invalid normalized package name")
-            print name
-            count++
-        }
-        END {
-            if (failed) exit 1
-            if (!count && !empty_ok) {
-                print "error: empty keep list; refusing cleanup" > "/dev/stderr"
-                exit 1
-            }
-        }
-    ' "$input" >"$tmp/parsed"; then
-        die "manifest parsing failed: $input"
-    fi
-    sort -u "$tmp/parsed" >"$output" || die 'cannot sort package list'
-}
-
-snapshot() {
-    output=$1
-    dump=$tmp/dump.Brewfile
-    rm -f -- "$dump" || die 'cannot remove temporary snapshot'
-    if ! command "$native" bundle dump -f "$dump" >/dev/null; then
-        die 'zb bundle dump failed'
-    fi
-    parse_manifest "$dump" "$output" 1
-}
-
-# Match native get_root_path() defaults. The dispatcher passes environment
-# variables through; native global --root is not supported for this plugin.
-if [ -n "${ZEROBREW_ROOT+x}" ]; then
-    root=$ZEROBREW_ROOT
-elif [ -e /opt/zerobrew ] || [ "$(uname -s)" = Darwin ]; then
-    root=/opt/zerobrew
-else
-    root=${XDG_DATA_HOME:-"$HOME/.local/share"}/zerobrew
+[ -n "$manifest" ] || zb_die 'empty file path'
+[ "$force:$dry" != 1:1 ] || zb_die '--force conflicts with --dry-run'
+zb_prepare_bundle
+state=$zb_tmp/state
+plan=$zb_tmp/plan
+zb_section 'Resolved formula aliases:' "$plan/aliases"
+zb_section 'Missing Brewfile packages:' "$plan/missing"
+if [ "$explain" -eq 1 ]; then
+    zb_section 'Brewfile roots:' "$plan/roots"
+    zb_section 'Required dependencies (dependency <- parent):' "$plan/required"
 fi
-cache=$root/cache/api-cache.sqlite
-case "$cache" in /*) ;; *) cache=./$cache ;; esac
-
-# Alias lookup mirrors the core formula index: a real name wins over an alias.
-# The manifest parser restricts names to a safe alphabet (no SQL quotes).
-# Never guess from version suffixes or map third-party tap/cask names to core.
-resolve_keep() {
-    requested_file=$1
-    installed_file=$2
-    resolved_file=$3
-    alias_file=$4
-    : >"$tmp/resolved.unsorted"
-    : >"$alias_file"
-    : >"$tmp/unresolved"
-    while IFS= read -r requested_name; do
-        if grep -Fqx -- "$requested_name" "$installed_file"; then
-            printf '%s\n' "$requested_name" >>"$tmp/resolved.unsorted"
-            continue
-        fi
-        canonical=
-        case "$requested_name" in
-        cask:* | */*) ;;
-        *)
-            if [ -f "$cache" ] && [ -r "$cache" ] && command -v sqlite3 >/dev/null 2>&1; then
-                if ! canonical=$(command sqlite3 -init /dev/null -batch -bail -readonly -noheader -list "$cache" \
-                    "SELECT a.name FROM formula_aliases AS a JOIN formulas AS f ON f.name = a.name WHERE a.alias = '$requested_name' AND NOT EXISTS (SELECT 1 FROM formulas WHERE name = '$requested_name');"); then
-                    die "cannot read formula alias index: $cache (try zb update or use explicit installed names)"
-                fi
-            fi
-            ;;
-        esac
-        # Require a single valid core formula name, already present in the dump.
-        # An alias pointing to an uninstalled version must never be guessed.
-        case "$canonical" in
-        '' | [!A-Za-z0-9]* | *[!A-Za-z0-9_.+@-]*) canonical= ;;
-        esac
-        if [ -n "$canonical" ] && grep -Fqx -- "$canonical" "$installed_file"; then
-            printf '%s\n' "$canonical" >>"$tmp/resolved.unsorted"
-            printf '%s -> %s\n' "$requested_name" "$canonical" >>"$alias_file"
-        else
-            if [ -n "$canonical" ]; then
-                printf '%s -> %s (not installed)\n' "$requested_name" "$canonical" >>"$tmp/unresolved"
-            else
-                printf '%s\n' "$requested_name" >>"$tmp/unresolved"
-            fi
-        fi
-    done <"$requested_file"
-    if [ -s "$tmp/unresolved" ]; then
-        printf '%s\n' 'error: keep entries could not be resolved to installed packages:' >&2
-        sed 's/^/  /' "$tmp/unresolved" >&2
-        printf '%s\n' 'Try zb update to refresh the local alias index, or use exact names from zb list.' >&2
-        if ! command -v sqlite3 >/dev/null 2>&1; then
-            printf '%s\n' 'Alias lookup requires the sqlite3 command.' >&2
-        elif [ ! -r "$cache" ]; then
-            printf 'Alias cache not readable: %s\n' "$cache" >&2
-        fi
-        exit 1
-    fi
-    sort -u "$tmp/resolved.unsorted" >"$resolved_file" || die 'cannot sort resolved keep list'
-}
-
-parse_manifest "$manifest" "$tmp/requested" 0
-snapshot "$tmp/installed"
-resolve_keep "$tmp/requested" "$tmp/installed" "$tmp/keep" "$tmp/aliases"
-if [ -s "$tmp/aliases" ]; then
-    printf '%s\n' 'Resolved formula aliases:'
-    sed 's/^/  /' "$tmp/aliases"
+zb_section 'Unverified installed packages:' "$state/unknown"
+zb_section 'Missing runtime dependencies (parent -> dependency):' "$state/missing-deps"
+blocked=0
+if [ -s "$plan/missing" ] || [ -s "$state/unknown" ] || [ -s "$state/missing-deps" ]; then blocked=1; fi
+if ! zb_removal_order "$state" "$plan/candidates" >"$plan/order"; then
+    printf '%s\n' 'warning: cycle in candidate graph; automatic removal is blocked' >&2
+    blocked=1
 fi
-comm -23 "$tmp/installed" "$tmp/keep" >"$tmp/candidates"
-if [ ! -s "$tmp/candidates" ]; then
-    printf '%s\n' 'No packages outside the keep list.'
-    exit 0
+if [ "$blocked" -eq 1 ]; then
+    zb_section 'Potential removal candidates (NOT verified):' "$plan/candidates"
+    printf '%s\n' 'No packages removed: dependency verification is incomplete. Try zb update, inspect metadata, or adjust Brewfile.' >&2
+    exit 2
 fi
-printf '%s\n' 'Packages outside the keep list (may include required dependencies):'
-sed 's/^/  /' "$tmp/candidates"
+if [ ! -s "$plan/candidates" ]; then
+    printf '%s\n' 'No removal candidates.'; exit 0
+fi
+zb_section 'Removal candidates (dependents first):' "$plan/order"
 if [ "$force" -eq 0 ]; then
-    printf '%s\n' 'Dry run: nothing removed. Verify every dependency before applying.'
-    exit 0
+    printf '%s\n' 'Dry run: nothing removed. Review external uses before applying.'; exit 0
 fi
-
-# Recheck both inputs before starting. This is not a transaction or a lock;
-# do not run concurrently with other package operations.
-snapshot "$tmp/installed-again"
-parse_manifest "$manifest" "$tmp/requested-again" 0
-cmp -s "$tmp/installed" "$tmp/installed-again" && cmp -s "$tmp/requested" "$tmp/requested-again" ||
-    die 'installed packages or keep list changed; rerun the dry run'
-resolve_keep "$tmp/requested-again" "$tmp/installed-again" "$tmp/keep-again" "$tmp/aliases-again"
-cmp -s "$tmp/keep" "$tmp/keep-again" && cmp -s "$tmp/aliases" "$tmp/aliases-again" ||
-    die 'formula alias resolution changed; rerun the dry run'
-
+# Compare the entire installed records and relevant metadata, not just names.
+zb_parse_manifest "$manifest" "$zb_tmp/requested-again" 0
+zb_collect "$zb_tmp/state-again"
+for file in records metadata; do
+    cmp -s "$state/$file" "$zb_tmp/state-again/$file" || zb_die 'installed state or metadata changed; rerun cleanup'
+done
+cmp -s "$zb_tmp/requested" "$zb_tmp/requested-again" || zb_die 'Brewfile changed; rerun cleanup'
+# This is not a lock/transaction. Recheck installed records before each call.
+cp "$state/records" "$zb_tmp/expected"
 while IFS= read -r name; do
+    zb_installed "$zb_tmp/current"
+    cmp -s "$zb_tmp/expected" "$zb_tmp/current" || zb_die 'installed state changed; cleanup stopped'
     printf '+ zb uninstall %s\n' "$name"
-    command "$native" uninstall "$name" </dev/null || die "uninstall failed for $name; cleanup stopped"
-done <"$tmp/candidates"
+    zb_native uninstall "$name" </dev/null || zb_die "uninstall failed for $name; cleanup stopped"
+    awk -F '\t' -v removed="$name" '$1!=removed' "$zb_tmp/expected" >"$zb_tmp/next"
+    mv "$zb_tmp/next" "$zb_tmp/expected"
+done <"$plan/order"
+zb_installed "$zb_tmp/current"
+cmp -s "$zb_tmp/expected" "$zb_tmp/current" || zb_die 'unexpected final installed state; inspect zb list'
 printf '%s\n' 'Cleanup finished. Store garbage collection was not run.'

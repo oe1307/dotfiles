@@ -1,52 +1,60 @@
 #!/bin/sh
-# Route registered external commands to plugins; otherwise run native zb.
+# Route registered commands without intercepting native command arguments.
 set -eu
-
-plugin_dir=${ZB_PLUGIN_DIR:-"$HOME/.config/homebrew/zerobrew_plugin/lib"}
 native=${ZB_PLUGIN_ZB:-zb}
+[ "${ZB_PLUGIN_DISABLE:-0}" != 1 ] || exec "$native" "$@"
+plugin_dir=${ZB_PLUGIN_DIR:-"$(CDPATH='' cd "$(dirname "$0")/lib" && pwd -P)"}
+case "$plugin_dir" in /*) ;; *) printf '%s\n' 'error: ZB_PLUGIN_DIR must be an absolute path' >&2; exit 2 ;; esac
 export ZB_PLUGIN_DIR="$plugin_dir" ZB_PLUGIN_ZB="$native"
+unset ZB_PLUGIN_ROOT_OVERRIDE ZB_PLUGIN_PREFIX_OVERRIDE
 
-# A path containing a slash prevents an executable from being found via PATH.
-case "$plugin_dir" in
-/*) ;;
-*)
-    printf '%s\n' 'error: ZB_PLUGIN_DIR must be an absolute path' >&2; exit 2
-    ;;
-esac
-
-if [ "$#" -eq 1 ] && [ "$1" = plugins ]; then
-    printf 'Plugin directory: %s\n' "$plugin_dir"
-    for file in "$plugin_dir"/zb-*; do
-        [ -f "$file" ] && [ -x "$file" ] || continue
-        printf '  %s\n' "${file##*/}"
+valid_word() {
+    case "$1" in ''|[!a-z0-9]*|*[!a-z0-9-]*) return 1 ;; esac
+}
+plugin_exists() { [ -f "$plugin_dir/$1" ] && [ -x "$plugin_dir/$1" ]; }
+# Function arguments are a private copy. Native fallback keeps the original argv.
+dispatch() {
+    root= prefix=
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --root|--prefix)
+                [ "$#" -ge 2 ] && [ -n "$2" ] || return 1
+                case "$2" in -*) return 1 ;; esac
+                case "$1" in --root) root=$2 ;; *) prefix=$2 ;; esac
+                shift 2 ;;
+            --root=*) root=${1#*=}; [ -n "$root" ] || return 1; shift ;;
+            --prefix=*) prefix=${1#*=}; [ -n "$prefix" ] || return 1; shift ;;
+            *) break ;;
+        esac
     done
-    exit 0
-fi
-
-# Search the longest matching command prefix without changing the original argv.
-# e.g. bundle cleanup -> zb-bundle-cleanup; bundle -> zb-bundle.
-key=zb
-matched=
-count=0
-matched_count=0
-for word; do
-    case "$word" in
-    '' | [!a-z0-9]* | *[!a-z0-9-]*) break ;;
-    esac
-    key=$key-$word
-    count=$((count + 1))
-    path=$plugin_dir/$key
-    if [ -f "$path" ] && [ -x "$path" ]; then
-        matched=$path
-        matched_count=$count
+    [ "$#" -gt 0 ] || return 1
+    if [ "$#" -eq 1 ] && [ "$1" = plugins ]; then
+        printf 'Plugin directory: %s\n' "$plugin_dir"
+        for file in "$plugin_dir"/zb-*; do
+            [ -f "$file" ] && [ -x "$file" ] || continue
+            printf '  %s\n' "${file##*/}"
+        done
+        exit 0
     fi
-done
-
-if [ -n "$matched" ]; then
-    shift "$matched_count"
-    exec "$matched" "$@"
-fi
-
-# This script is deliberately named zb-with-plugins, not zb.
-# The interactive shell function does not wrap this exec.
+    valid_word "$1" || return 1
+    case "$1" in
+        # Native top-level commands must not be shadowed by plugin arguments.
+        install|install-alias|uninstall|migrate|list|info|doctor|gc|reset|init|completion|man|run|update|outdated|upgrade|postinstall|help) return 1 ;;
+        bundle)
+            [ "$#" -ge 2 ] || return 1
+            case "$2" in install|dump|help) return 1 ;; esac
+            valid_word "$2" || return 1
+            plugin=zb-$1-$2; plugin_exists "$plugin" || return 1; shift 2 ;;
+        *)
+            plugin=zb-$1
+            if plugin_exists "$plugin"; then shift
+            elif [ "$#" -ge 2 ] && valid_word "$2" && plugin_exists "zb-$1-$2"; then
+                plugin=zb-$1-$2; shift 2
+            else return 1
+            fi ;;
+    esac
+    export ZB_PLUGIN_ROOT_OVERRIDE="$root" ZB_PLUGIN_PREFIX_OVERRIDE="$prefix"
+    exec "$plugin_dir/$plugin" "$@"
+}
+if dispatch "$@"; then exit 0; fi
 exec "$native" "$@"

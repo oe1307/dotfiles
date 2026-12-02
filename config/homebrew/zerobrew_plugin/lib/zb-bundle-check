@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+zb_common=$(dirname "$0")/common
+. "$zb_common/load.sh"
+. "$zb_common/bundle.sh"
+manifest=Brewfile
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        -f|--file) [ "$#" -ge 2 ] || zb_die "$1 requires a file"; manifest=$2; shift 2 ;;
+        --file=*) manifest=${1#*=}; shift ;;
+        -h|--help) printf '%s\n' 'Usage: zb bundle check [-f FILE]' 'Check installed Brewfile roots and their runtime dependencies using local metadata.'; exit 0 ;;
+        *) zb_die "unknown argument: $1" ;;
+    esac
+done
+[ -n "$manifest" ] || zb_die 'empty file path'
+zb_prepare_bundle
+zb_bundle_report
+zb_section 'Unverified required packages:' "$zb_tmp/plan/unknown"
+if [ -s "$zb_tmp/plan/missing" ] || [ -s "$zb_tmp/plan/missing-deps" ]; then exit 1; fi
+if [ -s "$zb_tmp/plan/unknown" ]; then exit 2; fi
+printf '%s\n' 'Brewfile roots and cached runtime dependencies are installed.'
