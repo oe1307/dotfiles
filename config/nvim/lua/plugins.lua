@@ -181,15 +181,33 @@ return {
                     "--background-index",
                     "--clang-tidy",
                     "--completion-style=detailed",
+                    "--limit-results=200",
+                    "--limit-references=0",
+                    "--pch-storage=memory",
                 },
             })
             vim.lsp.config(
                 "lua_ls",
                 { capabilities = cap, settings = { Lua = { diagnostics = { globals = { "vim" } } } } }
             )
+            vim.lsp.config("texlab", {
+                capabilities = cap,
+                settings = {
+                    texlab = {
+                        build = {
+                            onSave = false,
+                        },
+                        chktex = {
+                            onOpenAndSave = true,
+                            onEdit = true,
+                        },
+                        diagnosticsDelay = 300,
+                    },
+                },
+            })
             -- vim.lsp.config("verible", { capabilities = cap })
 
-            vim.lsp.enable({ "pyright", "lua_ls", "clangd" })
+            vim.lsp.enable({ "pyright", "lua_ls", "clangd", "texlab" })
 
             vim.diagnostic.config({
                 signs = {
