@@ -33,6 +33,24 @@ link_config() {
     fi
 }
 
+link_clangd_config() (
+    src="$HOME/.config/clangd/config.yaml"
+    dst="$HOME/Library/Preferences/clangd/config.yaml"
+
+    if [ ! -f "$src" ]; then
+        printf 'Missing clangd configuration: %s\n' "$src" >&2
+        exit 1
+    fi
+    mkdir -p "${dst%/*}" || exit 1
+    if [ -L "$dst" ] && [ "$(readlink "$dst")" = "$src" ]; then
+        exit 0
+    elif [ -e "$dst" ] || [ -L "$dst" ]; then
+        printf 'Skipping existing clangd configuration: %s\n' "$dst" >&2
+        exit 1
+    fi
+    ln -snv "$src" "$dst"
+)
+
 required_failures=0
 optional_failures=0
 failures=
@@ -69,6 +87,7 @@ else
     exit 1
 fi
 if [ "$os" = "Darwin" ]; then
+    run_step WARNING link_clangd_config
     run_step WARNING chmod -R go-w /opt/homebrew/share
     run_step WARNING defaults write com.apple.desktopservices DSDontWriteNetworkStores true
     run_step WARNING defaults write com.apple.desktopservices DSDontWriteLocalStores true
