@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+zb_common=$(dirname "$0")/common
+. "$zb_common/load.sh"
+. "$zb_common/query.sh"
+zb_query reverse "$@"
