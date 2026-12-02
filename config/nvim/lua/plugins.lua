@@ -127,6 +127,7 @@ return {
                 sh = { "shfmt" },
                 zsh = { "shfmt_zsh" },
                 dockerfile = { "dockerfmt" },
+                plaintex = { "latexindent" },
                 tex = { "latexindent" },
                 bib = { "latexindent" },
                 ["*"] = { "trim_whitespace" },
