@@ -17,7 +17,8 @@ if [[ -n "$WSL_DISTRO_NAME" ]]; then
     open() {
         local reveal=false
         if [[ "$1" == "-R" ]]; then
-            reveal=true; shift
+            reveal=true
+            shift
         fi
         local target="${1:-.}"
         local win_target
@@ -68,6 +69,7 @@ export GIT_SSH_COMMAND="$(command -v ssh) -F $HOME/.ssh/config"
 export HISTORY_SUBSTRING_SEARCH_HIGHLIGHT_FOUND=false
 export HISTORY_SUBSTRING_SEARCH_HIGHLIGHT_NOT_FOUND=false
 export PYTHONWARNINGS="ignore::UserWarning:IPython.core.interactiveshell"
+export NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
 
 mkdir -p "$XDG_STATE_HOME"
 chmod 700 "$XDG_STATE_HOME"
@@ -142,7 +144,8 @@ alias latexindent="latexindent -s -w -c ~/.cache/latexindent **/*.tex"
 bws() { export BW_SESSION="$(bw unlock --raw)"; }
 cformat() { git ls-files -z -- '*.c' '*.cc' '*.cpp' '*.h' '*.hpp' | xargs -0 -r -P 2 -n 1 -t clang-format -i; }
 vgrep() {
-    local pattern="$1"; shift
+    local pattern="$1"
+    shift
     local matches
     if git rev-parse --show-toplevel >/dev/null 2>&1; then matches=$(git grep -l -- "$pattern" "$@" | sort -u); else matches=$(grep -rl -- "$pattern" "$@" | sort -u); fi
     [[ -n "$matches" ]] && VGREP_PATTERN="$pattern" nvim -O -c 'let @/ = $VGREP_PATTERN | call histadd("search", @/) | set hlsearch' -- ${(f)matches}
@@ -161,7 +164,7 @@ if hash rip 2>/dev/null; then alias rm="rip"; else echo "rip2 not found"; fi
 if hash pbcopy >/dev/null 2>&1 || hash xclip >/dev/null 2>&1 || hash clip >/dev/null 2>&1; then :; else echo " clip command not found"; fi
 if hash nohup >/dev/null 2>&1; then
     detach() {
-        if (( $# == 0 )); then
+        if (($# == 0)); then
             echo "Usage: detach <command> [args...]" >&2
             return 1
         fi
