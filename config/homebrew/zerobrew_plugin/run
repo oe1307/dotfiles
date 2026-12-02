@@ -1,0 +1,52 @@
+#!/bin/sh
+# Route registered external commands to plugins; otherwise run native zb.
+set -eu
+
+plugin_dir=${ZB_PLUGIN_DIR:-"$HOME/.config/homebrew/zerobrew_plugin/lib"}
+native=${ZB_PLUGIN_ZB:-zb}
+export ZB_PLUGIN_DIR="$plugin_dir" ZB_PLUGIN_ZB="$native"
+
+# A path containing a slash prevents an executable from being found via PATH.
+case "$plugin_dir" in
+/*) ;;
+*)
+    printf '%s\n' 'error: ZB_PLUGIN_DIR must be an absolute path' >&2; exit 2
+    ;;
+esac
+
+if [ "$#" -eq 1 ] && [ "$1" = plugins ]; then
+    printf 'Plugin directory: %s\n' "$plugin_dir"
+    for file in "$plugin_dir"/zb-*; do
+        [ -f "$file" ] && [ -x "$file" ] || continue
+        printf '  %s\n' "${file##*/}"
+    done
+    exit 0
+fi
+
+# Search the longest matching command prefix without changing the original argv.
+# e.g. bundle cleanup -> zb-bundle-cleanup; bundle -> zb-bundle.
+key=zb
+matched=
+count=0
+matched_count=0
+for word; do
+    case "$word" in
+    '' | [!a-z0-9]* | *[!a-z0-9-]*) break ;;
+    esac
+    key=$key-$word
+    count=$((count + 1))
+    path=$plugin_dir/$key
+    if [ -f "$path" ] && [ -x "$path" ]; then
+        matched=$path
+        matched_count=$count
+    fi
+done
+
+if [ -n "$matched" ]; then
+    shift "$matched_count"
+    exec "$matched" "$@"
+fi
+
+# This script is deliberately named zb-with-plugins, not zb.
+# The interactive shell function does not wrap this exec.
+exec "$native" "$@"

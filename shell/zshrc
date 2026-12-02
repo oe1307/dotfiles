@@ -14,7 +14,16 @@ if [[ -n "$WSL_DISTRO_NAME" ]]; then
     export NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
     export SSH_AUTH_SOCK="$HOME/.ssh/bitwarden-ssh-agent.sock"
     sh "$HOME/.ssh/bin/bitwarden-ssh-agent.sh"
-    open() { local reveal=false; if [[ "$1" == "-R" ]]; then reveal=true; shift; fi; local target="${1:-.}"; local win_target; win_target="$(wslpath -w "${target:A}")" || return 1; if [[ "$reveal" == true ]]; then explorer.exe /select, "$win_target"; else explorer.exe "$win_target"; fi; }
+    open() {
+        local reveal=false
+        if [[ "$1" == "-R" ]]; then
+            reveal=true; shift
+        fi
+        local target="${1:-.}"
+        local win_target
+        win_target="$(wslpath -w "${target:A}")" || return 1
+        if [[ "$reveal" == true ]]; then explorer.exe /select, "$win_target"; else explorer.exe "$win_target"; fi
+    }
 fi
 if [[ "$os" == Darwin ]]; then
     export ZSH_PLUGIN="/opt/zerobrew/share"
@@ -131,9 +140,14 @@ alias cb='ln -sf .build/compile_commands.json compile_commands.json; cmake -S . 
 alias cdev="cmake --build .build -j 16"
 alias latexindent="latexindent -s -w -c ~/.cache/latexindent **/*.tex"
 bws() { export BW_SESSION="$(bw unlock --raw)"; }
-cformat() { git ls-files -z -- '*.c' '*.cc' '*.cpp' '*.h' '*.hpp' | xargs -0 -r -P 2 -n 1 -t clang-format -i }
-vgrep() { local pattern="$1"; shift; local matches; if git rev-parse --show-toplevel >/dev/null 2>&1; then matches=$(git grep -l -- "$pattern" "$@" | sort -u); else matches=$(grep -rl -- "$pattern" "$@" | sort -u); fi; [[ -n "$matches" ]] && VGREP_PATTERN="$pattern" nvim -O -c 'let @/ = $VGREP_PATTERN | call histadd("search", @/) | set hlsearch' -- ${(f)matches}; }
-sshbw() { SSH_ASKPASS="$HOME/.ssh/bin/bitwarden-askpass.sh" SSH_ASKPASS_REQUIRE=force ssh "$@" }
+cformat() { git ls-files -z -- '*.c' '*.cc' '*.cpp' '*.h' '*.hpp' | xargs -0 -r -P 2 -n 1 -t clang-format -i; }
+vgrep() {
+    local pattern="$1"; shift
+    local matches
+    if git rev-parse --show-toplevel >/dev/null 2>&1; then matches=$(git grep -l -- "$pattern" "$@" | sort -u); else matches=$(grep -rl -- "$pattern" "$@" | sort -u); fi
+    [[ -n "$matches" ]] && VGREP_PATTERN="$pattern" nvim -O -c 'let @/ = $VGREP_PATTERN | call histadd("search", @/) | set hlsearch' -- ${(f)matches}
+}
+sshbw() { SSH_ASKPASS="$HOME/.ssh/bin/bitwarden-askpass.sh" SSH_ASKPASS_REQUIRE=force ssh "$@"; }
 compdef sshbw=ssh
 if hash starship 2>/dev/null; then eval "$(starship init zsh)"; else echo "starship not found"; fi
 if hash eza 2>/dev/null; then alias ls="eza -g --icons --sort Name"; else echo "eza not found"; fi
@@ -145,5 +159,15 @@ if hash htop 2>/dev/null; then alias top="htop"; else echo "htop not found"; fi
 if hash nvim 2>/dev/null; then alias vim="nvim -O"; else echo "nvim not found"; fi
 if hash rip 2>/dev/null; then alias rm="rip"; else echo "rip2 not found"; fi
 if hash pbcopy >/dev/null 2>&1 || hash xclip >/dev/null 2>&1 || hash clip >/dev/null 2>&1; then :; else echo " clip command not found"; fi
-if hash nohup >/dev/null 2>&1; then detach() { local cmd="$*"; nohup bash -c 'cmd="$1"; shift; "$@"; status=$?; ~/.ssh/bin/notify.sh "$cmd end"; exit "$status"' _ "$cmd" "$@" >nohup_$(date +%Y%m%d_%H%M%S).log 2>&1 </dev/null &| }; fi
-if hash podman >/dev/null 2>&1; then podman_socket=$(podman machine inspect --format '{{.ConnectionInfo.PodmanSocket.Path}}' 2>/dev/null); if [[ -n "$podman_socket" ]]; then export DOCKER_HOST="unix://$podman_socket"; fi; unset podman_socket; fi
+if hash nohup >/dev/null 2>&1; then detach() {
+    local cmd="$*"
+    nohup bash -c 'cmd="$1"; shift; "$@"; status=$?; ~/.ssh/bin/notify.sh "$cmd end"; exit "$status"' _ "$cmd" "$@" >nohup_$(date +%Y%m%d_%H%M%S).log 2>&1 </dev/null &|
+}; fi
+if hash podman >/dev/null 2>&1; then
+    podman_socket=$(podman machine inspect --format '{{.ConnectionInfo.PodmanSocket.Path}}' 2>/dev/null)
+    if [[ -n "$podman_socket" ]]; then export DOCKER_HOST="unix://$podman_socket"; fi
+    unset podman_socket
+fi
+zb() {
+    command ~/.config/homebrew/zerobrew_plugin/run "$@"
+}
