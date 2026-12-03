@@ -178,10 +178,18 @@ if hash nohup >/dev/null 2>&1; then
 
         local cmd="$*"
         local webhook
+        local timestamp log_file
 
         # Resolve the webhook while the controlling terminal is available.
         if ! webhook="$(bash "$HOME/.ssh/bin/bitwarden-password.sh" "Discord - Webhook")" || [[ -z "$webhook" ]]; then
             echo "Failed to retrieve Discord webhook; job not started." >&2
+            return 1
+        fi
+
+        # Reserve a unique log atomically (GNU/BSD mktemp).
+        if ! timestamp="$(date +%Y%m%d_%H%M%S)" ||
+           ! log_file="$(mktemp "$PWD/nohup_${timestamp}.log.XXXXXXXX")"; then
+            echo "Failed to create log file; job not started." >&2
             return 1
         fi
 
@@ -198,7 +206,8 @@ if hash nohup >/dev/null 2>&1; then
 
             DISCORD_WEBHOOK_URL="$webhook" "$HOME/.ssh/bin/notify.sh" "$cmd end"
             exit "$status"
-        ' _ "$cmd" "$@" >nohup_$(date +%Y%m%d_%H%M%S).log 2>&1 &|
+        ' _ "$cmd" "$@" >>"$log_file" 2>&1 &|
+        builtin printf 'Started detached job (PID: %s)\nLog: %s\n' "$!" "$log_file"
     }
 fi
 if hash podman >/dev/null 2>&1; then
