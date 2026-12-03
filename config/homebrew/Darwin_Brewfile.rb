@@ -24,3 +24,4 @@ mas "Pure Paste", id: 1611378436
 
 # FIXME
 brew "latexindent"
+brew "clang-format"
