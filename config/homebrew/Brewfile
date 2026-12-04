@@ -16,6 +16,7 @@ brew "lua-language-server"
 brew "marp-cli"
 brew "neovim"
 brew "ninja"
+brew "patchelf" # FIX: zb linkage --repair neovim
 brew "podman"
 brew "prettier"
 brew "rip2"

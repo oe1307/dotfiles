@@ -13,6 +13,5 @@ winget "OpenAI.ChatGPT"
 winget "9PLM9XGG6VKS", source: "msstore"
 
 # FIXME
-brew "neovim"
 brew "unzip"
 brew "clang-format"
