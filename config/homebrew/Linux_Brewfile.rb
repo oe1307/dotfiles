@@ -11,6 +11,3 @@ winget "Windows Terminal", id: "Microsoft.WindowsTerminal", source: "winget"
 winget "Wox", id: "Wox.Wox", source: "winget"
 winget "OpenAI.ChatGPT"
 winget "9PLM9XGG6VKS", source: "msstore"
-
-# FIXME
-brew "unzip"
