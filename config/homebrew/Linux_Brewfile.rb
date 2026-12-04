@@ -14,4 +14,3 @@ winget "9PLM9XGG6VKS", source: "msstore"
 
 # FIXME
 brew "unzip"
-brew "clang-format"
