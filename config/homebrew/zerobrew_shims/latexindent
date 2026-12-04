@@ -1,0 +1,34 @@
+#!/bin/sh
+set -eu
+
+case "$(uname -s)" in
+    Darwin) default_prefix=/opt/zerobrew ;;
+    Linux) default_prefix="$HOME/.local/share/zerobrew/prefix" ;;
+    *) printf '%s\n' 'latexindent: unsupported operating system' >&2; exit 1 ;;
+esac
+
+prefix=${ZEROBREW_PREFIX:-$default_prefix}
+native="$prefix/bin/latexindent"
+perl="$prefix/opt/perl/bin/perl"
+libexec="$prefix/opt/latexindent/libexec"
+script="$libexec/bin/latexindent.pl"
+
+if [ ! -x "$native" ]; then
+    printf 'latexindent: ZeroBrew launcher not found: %s\n' "$native" >&2
+    exit 127
+fi
+
+# ZeroBrew v0.4.2 relocates @@HOMEBREW_PERL@@ to /usr/bin/perl,
+# but latexindent bundles XS modules built for the managed Perl.
+# Drop this workaround once upstream relocation is fixed.
+if [ -r "$script" ] && IFS= read -r shebang < "$script" &&
+    [ "$shebang" = '#!/usr/bin/perl' ]; then
+    if [ ! -x "$perl" ] || [ ! -d "$libexec/lib/perl5" ]; then
+        printf '%s\n' 'latexindent: missing ZeroBrew Perl or bundled modules; check the installation' >&2
+        exit 1
+    fi
+    PERL5LIB="$libexec/lib/perl5" exec "$perl" "$script" "$@"
+fi
+
+# Preserve the native launcher after upstream fixes the shebang.
+exec "$native" "$@"
