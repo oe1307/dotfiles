@@ -1,0 +1,249 @@
+#!/usr/bin/env python3
+"""Check Linux bottle relocation without executing installed binaries."""
+import argparse
+from collections import Counter
+import os
+from pathlib import Path
+import re
+import shutil
+import sqlite3
+import stat
+import subprocess
+import sys
+import tempfile
+
+
+BREW = "/home/linuxbrew/.linuxbrew"
+TAG = re.compile(r"\((NEEDED|RPATH|RUNPATH)\).*?\[(.*)\]\s*$")
+INTERP = re.compile(r"\[Requesting program interpreter: (.*)\]\s*$")
+ATOM = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.+@-]*\Z")
+
+
+def inside(path, parent):
+    try:
+        path.relative_to(parent)
+        return True
+    except ValueError:
+        return False
+
+
+def paths():
+    home = Path.home()
+    root = os.environ.get("ZB_PLUGIN_ROOT_OVERRIDE") or os.environ.get("ZEROBREW_ROOT")
+    if root is None:
+        root = "/opt/zerobrew" if Path("/opt/zerobrew").exists() else str(
+            Path(os.environ.get("XDG_DATA_HOME", str(home / ".local/share"))) / "zerobrew"
+        )
+    if not root:
+        raise ValueError("empty ZeroBrew root")
+    prefix = os.environ.get("ZB_PLUGIN_PREFIX_OVERRIDE") or os.environ.get("ZEROBREW_PREFIX")
+    if prefix is None:
+        prefix = str(Path(root) / "prefix")
+    if not prefix:
+        raise ValueError("empty ZeroBrew prefix")
+    return Path(os.path.abspath(root)), Path(os.path.abspath(prefix))
+
+
+def installed(root, names):
+    db = root / "db/zb.sqlite3"
+    with sqlite3.connect(db.as_uri() + "?mode=ro", uri=True) as conn:
+        if conn.execute("PRAGMA user_version").fetchone()[0] != 1:
+            raise ValueError("unsupported ZeroBrew install database schema (expected 1)")
+        rows = conn.execute("SELECT name, version FROM installed_kegs ORDER BY name").fetchall()
+    formulas = []
+    for name, version in rows:
+        if not isinstance(name, str) or not isinstance(version, str):
+            raise ValueError("invalid installed package record")
+        if name.startswith("cask:"):
+            continue
+        parts = name.split("/")
+        if len(parts) not in (1, 3) or not all(ATOM.fullmatch(p) for p in parts):
+            raise ValueError("invalid installed formula name: " + repr(name))
+        if not version or version in (".", "..") or "/" in version or any(ord(c) < 32 or ord(c) == 127 for c in version):
+            raise ValueError("invalid installed formula version: " + repr(version))
+        formulas.append((name, parts[-1], version))
+    if not names:
+        return formulas
+    selected = set()
+    for name in names:
+        matches = [row for row in formulas if row[0] == name]
+        if not matches:
+            matches = [row for row in formulas if row[1] == name]
+        if len(matches) != 1:
+            raise ValueError("formula not installed or ambiguous: " + name)
+        selected.add(matches[0])
+    return sorted(selected)
+
+
+def loadable_elf(path):
+    with path.open("rb") as stream:
+        header = stream.read(18)
+    if not header.startswith(b"\x7fELF"):
+        return False
+    if len(header) < 18 or header[5] not in (1, 2):
+        raise ValueError("invalid ELF header")
+    return int.from_bytes(header[16:18], "little" if header[5] == 1 else "big") in (2, 3)
+
+
+def dynamic(path, readelf):
+    result = subprocess.run([readelf, "-W", "-d", "-l", str(path)], check=True,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            encoding="utf-8", errors="surrogateescape")
+    if result.stderr.strip():
+        raise ValueError("readelf: " + result.stderr.strip())
+    entries = []
+    for line in result.stdout.splitlines():
+        match = TAG.search(line)
+        if match:
+            entries.append(match.groups())
+        else:
+            match = INTERP.search(line)
+            if match:
+                entries.append(("INTERP", match.group(1)))
+    return entries
+
+
+def stale(value, prefix):
+    return "@@HOMEBREW_" in value or (
+        str(prefix) != BREW and (value == BREW or value.startswith(BREW + "/"))
+    )
+
+
+def replacement(value, prefix, cellar):
+    for old, new in ((BREW, prefix), ("@@HOMEBREW_PREFIX@@", prefix),
+                     ("@@HOMEBREW_CELLAR@@", prefix / "Cellar")):
+        if not value.startswith(old + "/"):
+            continue
+        suffix = value[len(old) + 1:]
+        if ".." in suffix.split("/") or "@@HOMEBREW_" in suffix:
+            return None
+        target = new / suffix
+        # Only repair paths resolving to a regular ELF inside this Cellar.
+        resolved = target.resolve()
+        if inside(resolved, cellar) and resolved.is_file() and loadable_elf(resolved):
+            return str(target)
+    return None
+
+
+def problems(entries, prefix):
+    for kind, value in entries:
+        for path in value.split(":") if kind in ("RPATH", "RUNPATH") else (value,):
+            if stale(path, prefix):
+                yield kind, path, "unrelocated Homebrew path"
+            elif kind in ("NEEDED", "INTERP") and path.startswith("/") and not Path(path).is_file():
+                yield kind, path, "missing absolute path"
+
+
+def identity(info):
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+def repair(path, entries, changes, readelf, prefix):
+    patchelf = shutil.which(str(prefix / "bin/patchelf")) or shutil.which("patchelf")
+    if not patchelf:
+        raise ValueError("patchelf is required for repair (zb install patchelf)")
+    original = path.lstat()
+    if (not stat.S_ISREG(original.st_mode) or original.st_uid != os.geteuid()
+            or original.st_mode & (stat.S_ISUID | stat.S_ISGID)
+            or "security.capability" in os.listxattr(path)):
+        raise ValueError("refusing to modify a symlink, privileged or non-owned file")
+    fd, name = tempfile.mkstemp(prefix=".zb-linkage-", dir=path.parent)
+    os.close(fd)
+    tmp = Path(name)
+    try:
+        shutil.copy2(path, tmp)
+        tmp.chmod(stat.S_IMODE(original.st_mode) | stat.S_IWUSR)
+        args = [patchelf]
+        for old, new in changes.items():
+            args.extend(("--replace-needed", old, new))
+        subprocess.run(args + [str(tmp)], check=True)
+        expected = Counter((kind, changes.get(value, value) if kind == "NEEDED" else value)
+                           for kind, value in entries)
+        actual = dynamic(tmp, readelf)
+        if Counter(actual) != expected:
+            raise ValueError("patched ELF did not match the expected dynamic entries")
+        if tmp.stat().st_gid != original.st_gid:
+            os.chown(tmp, -1, original.st_gid)
+        tmp.chmod(stat.S_IMODE(original.st_mode))
+        if identity(path.lstat()) != identity(original):
+            raise ValueError("file changed during repair; retry when no install is running")
+        # Replace a private copy, never mutate a store hardlink in place.
+        os.replace(tmp, path)
+        return actual
+    finally:
+        try:
+            tmp.unlink()
+        except FileNotFoundError:
+            pass
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="zb linkage", description=(
+        "Check installed Linux ELFs for stale Homebrew paths and missing absolute dependencies. "
+        "Does not resolve bare SONAMEs or execute binaries."), epilog=(
+        "Exit status: 0 clean, 1 unresolved issues, 2 incomplete scan/error. "
+        "Do not run --repair concurrently with package operations."))
+    parser.add_argument("--repair", action="store_true", help=(
+        "replace stale DT_NEEDED paths only when the target exists in the active Cellar; "
+        "requires patchelf, never uses sudo"))
+    parser.add_argument("formulas", nargs="*", metavar="FORMULA")
+    args = parser.parse_args()
+    if sys.platform != "linux":
+        parser.error("ELF linkage checks are supported on Linux only")
+    os.environ["LC_ALL"] = "C"
+    readelf = shutil.which("readelf")
+    if not readelf:
+        parser.error("readelf is required (install binutils using the OS package manager)")
+    root, prefix = paths()
+    formulas = installed(root, args.formulas)
+    cellar = (prefix / "Cellar").resolve(strict=True)
+    if cellar != prefix.resolve() / "Cellar" or not cellar.is_dir():
+        raise ValueError("Cellar must be a directory inside the active prefix")
+    scanned = fixed = remaining = errors = 0
+
+    def scan_error(exc):
+        nonlocal errors
+        errors += 1
+        print("error: " + str(exc), file=sys.stderr)
+
+    for name, token, version in formulas:
+        keg = cellar / token / version
+        if not keg.is_dir() or keg.resolve() != keg:
+            scan_error("missing or symlinked installed keg: " + str(keg))
+            continue
+        for directory, _, files in os.walk(keg, followlinks=False, onerror=scan_error):
+            for filename in files:
+                path = Path(directory) / filename
+                try:
+                    if not stat.S_ISREG(path.lstat().st_mode) or not loadable_elf(path):
+                        continue
+                    entries = dynamic(path, readelf)
+                    scanned += 1
+                    changes = {}
+                    if args.repair:
+                        for kind, value, _ in problems(entries, prefix):
+                            if kind == "NEEDED" and stale(value, prefix):
+                                target = replacement(value, prefix, cellar)
+                                if target is not None:
+                                    changes[value] = target
+                        if changes:
+                            entries = repair(path, entries, changes, readelf, prefix)
+                            fixed += len(changes)
+                            for old, new in changes.items():
+                                print(f"{name}: {path}: repaired NEEDED {old} -> {new}")
+                    for kind, value, reason in problems(entries, prefix):
+                        print(f"{name}: {path}: {kind} {value} ({reason})")
+                        remaining += 1
+                except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
+                    scan_error(f"{name}: {path}: {exc}")
+    print(f"Scanned {scanned} ELF files in {len(formulas)} formula(s); "
+          f"repaired {fixed} reference(s), {remaining} unresolved issue(s), {errors} error(s).")
+    return 2 if errors else 1 if remaining else 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
+        print("error: " + str(exc), file=sys.stderr)
+        sys.exit(2)
