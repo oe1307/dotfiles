@@ -51,6 +51,7 @@ export XDG_CACHE_HOME=$HOME/.cache
 export XDG_DATA_HOME=$HOME/.local/share
 export XDG_STATE_HOME=$HOME/.local/state
 export XDG_CONFIG_HOME=$HOME/.config
+export PATH="$XDG_CONFIG_HOME/homebrew/zerobrew_shims:$PATH"
 export PKG_CONFIG_PATH="$ZEROBREW_PREFIX/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
 export ZSH_AUTO=$ZSH_PLUGIN/zsh-autosuggestions/zsh-autosuggestions.zsh
 export ZSH_AUTOPAIR=$ZSH_PLUGIN/zsh-autopair/autopair.zsh

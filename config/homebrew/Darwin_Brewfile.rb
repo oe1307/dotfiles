@@ -21,6 +21,3 @@ cask "wezterm@nightly"
 cask "wox"
 mas "Clean Links", id: 6747395062
 mas "Pure Paste", id: 1611378436
-
-# FIXME
-brew "latexindent"
