@@ -114,6 +114,7 @@ if [ "$os" = "Darwin" ]; then
     run_step WARNING defaults write com.apple.AppleMultitouchTrackpad ForceSuppressed -bool true
     run_step WARNING defaults write com.apple.dock orientation -string left
     run_step WARNING sudo nvram BootPreference=%00
+    run_step WARNING brew autoupdate delete
     run_step WARNING brew autoupdate start 12h --upgrade --cleanup --immediate --sudo
     run_step WARNING link_config "$HOME/Library/CloudStorage/Box-Box/" "$HOME/Box"
     run_step WARNING link_config "/opt/zerobrew/bin/podman" "/opt/zerobrew/bin/docker"
