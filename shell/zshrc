@@ -110,7 +110,7 @@ cd $WORKDIR
 
 # git
 alias gs="git status -s --ignored"
-alias gp="git pull --rebase"
+alias gp="git fetch --prune origin && git pull --rebase"
 alias ga="git add"
 alias gP="git push"
 alias gS="git stash push"
