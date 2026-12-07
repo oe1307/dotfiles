@@ -1,13 +1,14 @@
 # frozen_string_literal: true
 
+tap 'zerobrewhq/tap', 'https://github.com/zerobrewhq/homebrew-tap.git', trusted: true
+brew 'zerobrewhq/tap/zerobrew'
+cask 'font-times-new-roman'
+
 if OS.mac?
   tap 'domt4/autoupdate', trusted: { commands: ['autoupdate'] }
   tap 'yksr-melt/meltype', 'https://github.com/yksr-melt/Meltype.git', trusted: { casks: ['meltype'] }
-  tap 'zerobrewhq/tap', 'https://github.com/zerobrewhq/homebrew-tap.git', trusted: true
-  tap 'zerobrewhq/zerobrew', 'https://github.com/zerobrewhq/homebrew-tap.git', trusted: true
   brew 'mas'
   brew 'pinentry-mac'
-  brew 'zerobrewhq/zerobrew/zerobrew'
   cask 'alt-tab'
   cask 'amical'
   cask 'beeper'
@@ -35,13 +36,8 @@ elsif OS.wsl?
   winget 'OpenAI.ChatGPT'
   winget '9PLM9XGG6VKS'
 elsif OS.linux?
-  tap 'zerobrewhq/tap'
-  brew 'zerobrewhq/tap/zerobrew', trusted: true
-  cask 'font-times-new-roman'
   flatpak 'com.bitwarden.desktop'
   flatpak 'com.brave.Browser'
-  flatpak 'org.libreoffice.LibreOffice'
-  flatpak 'org.wezfurlong.wezterm'
 else
   raise 'Unsupported operating system'
 end
