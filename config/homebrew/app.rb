@@ -17,7 +17,6 @@ if OS.mac?
   cask 'bitwarden'
   cask 'box-drive'
   cask 'brave-browser'
-  cask 'chatgpt'
   cask 'font-hackgen-nerd'
   cask 'font-symbols-only-nerd-font'
   cask 'libreoffice'
