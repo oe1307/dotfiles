@@ -128,6 +128,9 @@ if [ "$os" = "Darwin" ]; then
     run_step WARNING link_config "$HOME/Library/CloudStorage/Box-Box/" "$HOME/Box"
     run_step WARNING link_config "/opt/zerobrew/bin/podman" "/opt/zerobrew/bin/docker"
 elif [ "$os" = "Linux" ]; then
+    if [ -x /usr/bin/flatpak ]; then
+        run_step ERROR copy_config "$HOME/dotfiles/bin/flatpak" "$HOME/.config/homebrew/zerobrew_shims/flatpak"
+    fi
     run_step WARNING enable_brew_autoupdate
     run_step WARNING link_config "$HOME/.local/share/zerobrew/prefix/bin/podman" "$HOME/.local/share/zerobrew/prefix/bin/docker"
 fi
