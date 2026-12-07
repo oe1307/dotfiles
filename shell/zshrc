@@ -18,7 +18,7 @@ if [[ "$os" == Darwin ]]; then
     export PATH="/opt/homebrew/bin:$PATH"
     bindkey '^[[A' history-substring-search-up
     bindkey '^[[B' history-substring-search-down
-    export SSH_AUTH_SOCK="$HOME/.ssh/bitwarden-ssh-agent.sock"
+    export SSH_AUTH_SOCK="$HOME/.bitwarden-ssh-agent.sock"
 elif [[ -n "$WSL_DISTRO_NAME" ]]; then
     export NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
     export SSH_AUTH_SOCK="$HOME/.ssh/bitwarden-ssh-agent.sock"
