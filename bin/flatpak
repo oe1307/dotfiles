@@ -1,0 +1,17 @@
+#!/bin/sh
+
+# Keep Flatpak and its PATH-resolved helpers on the system toolchain.
+if [ ! -x /usr/bin/flatpak ]; then
+    printf '%s\n' 'flatpak: /usr/bin/flatpak is not executable' >&2
+    exit 127
+fi
+
+# Non-interactive SSH shells may not have sourced .zshrc.
+# Preserve an explicit caller override of the authentication mode.
+if [ -n "${SSH_CONNECTION:-}${SSH_CLIENT:-}${SSH_TTY:-}" ]; then
+    export FLATPAK_FORCE_TEXT_AUTH="${FLATPAK_FORCE_TEXT_AUTH-1}"
+fi
+
+# Do not change the caller's PATH, GnuPG home, or running agents.
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+exec /usr/bin/flatpak "$@"
