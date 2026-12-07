@@ -1,7 +1,9 @@
 # frozen_string_literal: true
 
-tap 'zerobrewhq/tap', 'https://github.com/zerobrewhq/homebrew-tap.git', trusted: true
-brew 'zerobrewhq/tap/zerobrew'
+tap 'zerobrewhq/tap', trusted: true
+brew 'zerobrewhq/tap/zerobrew', trusted: true
+cask 'font-hackgen'
+cask 'font-hackgen-nerd'
 cask 'font-times-new-roman'
 
 if OS.mac?
