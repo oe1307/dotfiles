@@ -41,6 +41,23 @@ config.keys = {
     { key = "d", mods = "CTRL", action = wezterm.action.SendString("\x04") },
     { key = "Tab", mods = "CTRL", action = wezterm.action.ActivatePaneDirection("Next") },
     { key = "Tab", mods = "CTRL|SHIFT", action = wezterm.action.ActivatePaneDirection("Prev") },
+    {
+        key = "c",
+        mods = "CTRL",
+        action = wezterm.action_callback(function(window, pane)
+            if window:get_selection_text_for_pane(pane) ~= "" then
+                window:perform_action(wezterm.action.CopyTo("Clipboard"), pane)
+                window:perform_action(wezterm.action.ClearSelection, pane)
+            else
+                window:perform_action(wezterm.action.SendKey({ key = "c", mods = "CTRL" }), pane)
+            end
+        end),
+    },
+    {
+        key = "v",
+        mods = "CTRL",
+        action = wezterm.action.PasteFrom("Clipboard"),
+    },
 }
 
 local function state_path()
