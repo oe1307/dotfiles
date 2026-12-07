@@ -4,6 +4,7 @@ tap 'zerobrewhq/tap', trusted: true
 brew 'zerobrewhq/tap/zerobrew', trusted: true
 cask 'font-hackgen'
 cask 'font-hackgen-nerd'
+cask 'font-symbols-only-nerd-font'
 cask 'font-times-new-roman'
 
 if OS.mac?
@@ -13,12 +14,9 @@ if OS.mac?
   brew 'pinentry-mac'
   cask 'alt-tab'
   cask 'amical'
-  cask 'beeper'
   cask 'bitwarden'
   cask 'box-drive'
   cask 'brave-browser'
-  cask 'font-hackgen-nerd'
-  cask 'font-symbols-only-nerd-font'
   cask 'libreoffice'
   cask 'yksr-melt/meltype/meltype'
   cask 'scroll-reverser'
