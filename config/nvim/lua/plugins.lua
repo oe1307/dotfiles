@@ -120,6 +120,7 @@ return {
                 lua = { "stylua" },
                 -- verilog = { "verible" },
                 -- systemverilog = { "verible" },
+                ruby = { "rubocop" },
                 markdown = { "prettier" },
                 html = { "prettier" },
                 css = { "prettier" },
@@ -136,6 +137,7 @@ return {
                 stylua = { prepend_args = { "--indent-type", "Spaces" } },
                 shfmt_zsh = { inherit = "shfmt", prepend_args = { "-ln=zsh" } },
                 latexindent = { prepend_args = { "-g", "/dev/null" } },
+                rubocop = { prepend_args = { "--enable-pending-cops" } },
             },
         },
     },
@@ -253,7 +255,9 @@ return {
             lint.linters_by_ft = {
                 -- verilog = { "verible" },
                 -- systemverilog = { "verible" },
+                ruby = { "rubocop" },
             }
+            lint.linters.rubocop.args = vim.list_extend({ "--enable-pending-cops" }, lint.linters.rubocop.args)
             -- lint.linters.verible = {
             --     cmd = "verible-verilog-lint",
             --     stdin = false,
