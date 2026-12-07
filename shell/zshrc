@@ -10,7 +10,16 @@ fi
 export WORKDIR=$HOME/work
 
 os="$(uname -s)"
-if [[ -n "$WSL_DISTRO_NAME" ]]; then
+if [[ "$os" == Darwin ]]; then
+    export ZSH_PLUGIN="/opt/zerobrew/share"
+    export PATH="/opt/zerobrew/sbin:$PATH"
+    export PATH="/opt/zerobrew/bin:$PATH"
+    export PATH="/opt/homebrew/sbin:$PATH"
+    export PATH="/opt/homebrew/bin:$PATH"
+    bindkey '^[[A' history-substring-search-up
+    bindkey '^[[B' history-substring-search-down
+    export SSH_AUTH_SOCK="$HOME/.bitwarden-ssh-agent.sock"
+elif [[ -n "$WSL_DISTRO_NAME" ]]; then
     export NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
     export SSH_AUTH_SOCK="$HOME/.ssh/bitwarden-ssh-agent.sock"
     sh "$HOME/.ssh/bin/bitwarden-ssh-agent.sh"
@@ -25,16 +34,15 @@ if [[ -n "$WSL_DISTRO_NAME" ]]; then
         win_target="$(wslpath -w "${target:A}")" || return 1
         if [[ "$reveal" == true ]]; then explorer.exe /select, "$win_target"; else explorer.exe "$win_target"; fi
     }
-fi
-if [[ "$os" == Darwin ]]; then
-    export ZSH_PLUGIN="/opt/zerobrew/share"
-    export PATH="/opt/zerobrew/sbin:$PATH"
-    export PATH="/opt/zerobrew/bin:$PATH"
-    export PATH="/opt/homebrew/sbin:$PATH"
-    export PATH="/opt/homebrew/bin:$PATH"
-    bindkey '^[[A' history-substring-search-up
-    bindkey '^[[B' history-substring-search-down
-    export SSH_AUTH_SOCK="$HOME/.bitwarden-ssh-agent.sock"
+    export ZSH_PLUGIN="$HOME/.local/share/zerobrew/prefix/share"
+    export PATH="$HOME/.local/share/zerobrew/prefix/sbin:$PATH"
+    export PATH="$HOME/.local/share/zerobrew/prefix/bin:$PATH"
+    export PATH="$HOME/.homebrew/sbin:$PATH"
+    export PATH="$HOME/.homebrew/bin:$PATH"
+    bindkey "$terminfo[kcuu1]" history-substring-search-up
+    bindkey "$terminfo[kcud1]" history-substring-search-down
+    export NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
+    export FLATPAK_FORCE_TEXT_AUTH=1
 elif [[ "$os" == Linux ]]; then
     export ZSH_PLUGIN="$HOME/.local/share/zerobrew/prefix/share"
     export PATH="$HOME/.local/share/zerobrew/prefix/sbin:$PATH"
@@ -45,6 +53,14 @@ elif [[ "$os" == Linux ]]; then
     bindkey "$terminfo[kcud1]" history-substring-search-down
     export NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
     export FLATPAK_FORCE_TEXT_AUTH=1
+    if [[ -S "$HOME/.bitwarden-ssh-agent.sock" ]]; then
+        export SSH_AUTH_SOCK="$HOME/.bitwarden-ssh-agent.sock"
+    elif [[ -S "$HOME/.var/app/com.bitwarden.desktop/data/.bitwarden-ssh-agent.sock" ]]; then
+        export SSH_AUTH_SOCK="$HOME/.var/app/com.bitwarden.desktop/data/.bitwarden-ssh-agent.sock"
+    elif [[ -S "$HOME/snap/bitwarden/current/.bitwarden-ssh-agent.sock" ]]; then
+        export SSH_AUTH_SOCK="$HOME/snap/bitwarden/current/.bitwarden-ssh-agent.sock"
+    fi
+
 fi
 
 # settings
@@ -195,7 +211,7 @@ if hash nohup >/dev/null 2>&1; then
 
         # Reserve a unique log atomically (GNU/BSD mktemp).
         if ! timestamp="$(date +%Y%m%d_%H%M%S)" ||
-           ! log_file="$(mktemp "$PWD/nohup_${timestamp}.log.XXXXXXXX")"; then
+            ! log_file="$(mktemp "$PWD/nohup_${timestamp}.log.XXXXXXXX")"; then
             echo "Failed to create log file; job not started." >&2
             return 1
         fi
