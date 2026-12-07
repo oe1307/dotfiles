@@ -44,6 +44,7 @@ elif [[ "$os" == Linux ]]; then
     bindkey "$terminfo[kcuu1]" history-substring-search-up
     bindkey "$terminfo[kcud1]" history-substring-search-down
     export NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
+    export FLATPAK_FORCE_TEXT_AUTH=1
 fi
 
 # settings
