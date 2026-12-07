@@ -2,8 +2,8 @@
 
 tap 'zerobrewhq/tap', trusted: true
 brew 'zerobrewhq/tap/zerobrew', trusted: true
-cask 'font-hackgen'
-cask 'font-hackgen-nerd'
+cask 'font-hackgen', args: { fontdir: '~/.local/share/fonts' }
+cask 'font-hackgen-nerd', args: { fontdir: '~/.local/share/fonts' }
 cask 'font-symbols-only-nerd-font'
 cask 'font-times-new-roman'
 
@@ -35,10 +35,11 @@ elsif OS.wsl?
   winget 'OpenAI.ChatGPT'
   winget '9PLM9XGG6VKS'
 elsif OS.linux?
-  flatpak 'com.automattic.Beeper'
+  flatpak 'com.automattic.Beeper', remote: 'flatpark'
   flatpak 'com.bitwarden.desktop'
   flatpak 'com.brave.Browser'
-  flatpak 'com.openai.ChatGPT'
+  flatpak 'com.openai.ChatGPT', remote: 'flatpark'
+  flatpak 'org.wezfurlong.wezterm'
 else
   raise 'Unsupported operating system'
 end
