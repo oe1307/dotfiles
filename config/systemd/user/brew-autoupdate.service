@@ -1,0 +1,13 @@
+[Unit]
+Description=Homebrew automatic update
+ConditionFileIsExecutable=%h/.homebrew/bin/brew
+
+[Service]
+Type=oneshot
+Environment=HOMEBREW_NO_ASK=1
+Environment=HOMEBREW_NO_AUTO_UPDATE=1
+Environment=HOMEBREW_NO_INSTALL_CLEANUP=1
+Environment=HOMEBREW_NO_AUTOREMOVE=1
+Environment=PATH=%h/.homebrew/bin:%h/.homebrew/sbin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.homebrew/bin/brew update
+ExecStart=%h/.homebrew/bin/brew upgrade

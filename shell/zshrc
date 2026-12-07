@@ -135,9 +135,14 @@ alias python="ipython"
 alias grep="grep --color=auto -d skip"
 alias lsgpu="watch -n 1 nvidia-smi"
 alias pin="uv pip install"
-alias bb="brew upgrade && cat '$XDG_CONFIG_HOME/homebrew/${os}_Brewfile.rb' | brew bundle --file=-"
+unalias bb 2>/dev/null || true
+bb() {
+    local -x HOMEBREW_NO_ASK=1
+    brew upgrade &&
+        brew bundle --file="$XDG_CONFIG_HOME/homebrew/app.rb"
+}
 alias zbb="cd $HOME/.config/homebrew && zb bundle && cd - >/dev/null;"
-alias bbc="brew cleanup && cat '$XDG_CONFIG_HOME/homebrew/${os}_Brewfile.rb' | brew bundle cleanup --file=-"
+alias bbc="HOMEBREW_NO_AUTO_UPDATE=1 brew bundle cleanup --file='$XDG_CONFIG_HOME/homebrew/app.rb' </dev/null"
 unalias checkpy 2>/dev/null || true
 checkpy() {
     local status_code=0

@@ -51,6 +51,15 @@ link_clangd_config() (
     ln -snv "$src" "$dst"
 )
 
+enable_brew_autoupdate() {
+    if ! command -v systemctl >/dev/null 2>&1; then
+        printf 'systemctl not found; skipping Homebrew autoupdate\n' >&2
+        return 1
+    fi
+    systemctl --user daemon-reload &&
+        systemctl --user enable --now brew-autoupdate.timer
+}
+
 required_failures=0
 optional_failures=0
 failures=
@@ -119,6 +128,7 @@ if [ "$os" = "Darwin" ]; then
     run_step WARNING link_config "$HOME/Library/CloudStorage/Box-Box/" "$HOME/Box"
     run_step WARNING link_config "/opt/zerobrew/bin/podman" "/opt/zerobrew/bin/docker"
 elif [ "$os" = "Linux" ]; then
+    run_step WARNING enable_brew_autoupdate
     run_step WARNING link_config "$HOME/.local/share/zerobrew/prefix/bin/podman" "$HOME/.local/share/zerobrew/prefix/bin/docker"
 fi
 
