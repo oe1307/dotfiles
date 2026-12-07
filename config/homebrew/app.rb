@@ -38,8 +38,10 @@ elsif OS.wsl?
   winget 'OpenAI.ChatGPT'
   winget '9PLM9XGG6VKS'
 elsif OS.linux?
+  flatpak 'com.automattic.Beeper'
   flatpak 'com.bitwarden.desktop'
   flatpak 'com.brave.Browser'
+  flatpak 'com.openai.ChatGPT'
 else
   raise 'Unsupported operating system'
 end
