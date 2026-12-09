@@ -10,7 +10,7 @@ end
 
 config.macos_forward_to_ime_modifier_mask = "NONE"
 config.enable_kitty_keyboard = not is_windows
-config.font_size = is_windows and 14.0 or 18.0
+config.font_size = is_windows and 13.0 or 18.0
 config.audible_bell = "Disabled"
 config.font = wezterm.font_with_fallback({
     "HackGen Console NF",

@@ -30,7 +30,7 @@ elsif OS.wsl?
   winget 'Box.Box'
   winget 'Brave.Brave'
   winget 'Cisco.Webex'
-  winget 'OpenAI.ChatGPT'
+  winget 'TheDocumentFoundation.LibreOffice'
   winget 'wez.wezterm'
   winget 'Wox.Wox'
 elsif OS.linux?
