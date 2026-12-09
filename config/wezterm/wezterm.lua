@@ -1,6 +1,10 @@
 local wezterm = require("wezterm")
 local config = wezterm.config_builder()
 
+if wezterm.target_triple:find("windows") then
+    config.default_domain = "WSL:Ubuntu"
+end
+
 config.macos_forward_to_ime_modifier_mask = "NONE"
 config.enable_kitty_keyboard = true
 config.font_size = 18.0
