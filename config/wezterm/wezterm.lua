@@ -1,12 +1,15 @@
 local wezterm = require("wezterm")
 local config = wezterm.config_builder()
 
-if wezterm.target_triple:find("windows") then
+local is_windows = wezterm.target_triple:find("windows") ~= nil
+
+if is_windows then
     config.default_domain = "WSL:Ubuntu"
+    config.use_ime = true
 end
 
 config.macos_forward_to_ime_modifier_mask = "NONE"
-config.enable_kitty_keyboard = true
+config.enable_kitty_keyboard = not is_windows
 config.font_size = 18.0
 config.audible_bell = "Disabled"
 config.font = wezterm.font_with_fallback({
@@ -64,66 +67,69 @@ config.keys = {
     },
 }
 
-local function state_path()
-    local xdg = os.getenv("XDG_CONFIG_HOME")
-    local home = os.getenv("HOME")
-    local base = xdg or (home and (home .. "/.config")) or "."
-    return base .. "/wezterm/use_ime_state"
-end
-
-local function read_state()
-    local f = io.open(state_path(), "r")
-    if not f then
-        return nil
+-- Let Windows manage its IME using the native input method.
+if not is_windows then
+    local function state_path()
+        local xdg = os.getenv("XDG_CONFIG_HOME")
+        local home = os.getenv("HOME")
+        local base = xdg or (home and (home .. "/.config")) or "."
+        return base .. "/wezterm/use_ime_state"
     end
-    local s = f:read("*l")
-    f:close()
-    return s
-end
 
-local function write_state(v)
-    local f = io.open(state_path(), "w")
-    if not f then
-        return
+    local function read_state()
+        local f = io.open(state_path(), "r")
+        if not f then
+            return nil
+        end
+        local s = f:read("*l")
+        f:close()
+        return s
     end
-    f:write(v and "1" or "0")
-    f:close()
-end
 
-do
-    local s = read_state()
-    if s == "1" then
-        config.use_ime = true
-    elseif s == "0" then
-        config.use_ime = false
-    else
-        config.use_ime = true
+    local function write_state(v)
+        local f = io.open(state_path(), "w")
+        if not f then
+            return
+        end
+        f:write(v and "1" or "0")
+        f:close()
     end
+
+    do
+        local s = read_state()
+        if s == "1" then
+            config.use_ime = true
+        elseif s == "0" then
+            config.use_ime = false
+        else
+            config.use_ime = true
+        end
+    end
+
+    wezterm.on("gui-startup", function(cmd)
+        write_state(false)
+        local _, _, mux_window = wezterm.mux.spawn_window(cmd or {})
+        local window = mux_window:gui_window()
+        local overrides = window:get_config_overrides() and (window:get_config_overrides() or {}) or {}
+        overrides.use_ime = false
+        window:set_config_overrides(overrides)
+    end)
+
+    wezterm.on("toggle-ime", function(window, _)
+        local current = window:effective_config().use_ime
+        local nextv = not current
+        write_state(nextv)
+        local overrides = window:get_config_overrides() or {}
+        overrides.use_ime = nextv
+        window:set_config_overrides(overrides)
+    end)
+
+    config.keys = config.keys or {}
+    table.insert(config.keys, {
+        key = "I",
+        mods = "CTRL|SHIFT",
+        action = wezterm.action.EmitEvent("toggle-ime"),
+    })
 end
-
-wezterm.on("gui-startup", function(cmd)
-    write_state(false)
-    local _, _, mux_window = wezterm.mux.spawn_window(cmd or {})
-    local window = mux_window:gui_window()
-    local overrides = window:get_config_overrides() and (window:get_config_overrides() or {}) or {}
-    overrides.use_ime = false
-    window:set_config_overrides(overrides)
-end)
-
-wezterm.on("toggle-ime", function(window, _)
-    local current = window:effective_config().use_ime
-    local nextv = not current
-    write_state(nextv)
-    local overrides = window:get_config_overrides() or {}
-    overrides.use_ime = nextv
-    window:set_config_overrides(overrides)
-end)
-
-config.keys = config.keys or {}
-table.insert(config.keys, {
-    key = "I",
-    mods = "CTRL|SHIFT",
-    action = wezterm.action.EmitEvent("toggle-ime"),
-})
 
 return config
