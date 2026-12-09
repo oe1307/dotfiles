@@ -25,6 +25,28 @@ copy_config() (
         cp -i "$src" "$dst" || { printf 'Cannot copy: %s -> %s\n' "$src" "$dst" >&2; exit 1; }
     fi
 )
+
+copy_windows_config() (
+    if ! windows_home=$(powershell.exe -NoLogo -NoProfile -NonInteractive -Command '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); [Console]::WriteLine($HOME)'); then
+        printf 'Cannot determine PowerShell HOME\n' >&2
+        exit 1
+    fi
+    windows_home=$(printf '%s' "$windows_home" | tr -d '\r')
+    if [ -z "$windows_home" ] || ! windows_home=$(wslpath -u "$windows_home"); then
+        printf 'Cannot convert PowerShell HOME to a WSL path\n' >&2
+        exit 1
+    fi
+    case "$windows_home" in
+        /*) ;;
+        *) printf 'Invalid PowerShell HOME path: %s\n' "$windows_home" >&2; exit 1 ;;
+    esac
+    if [ ! -d "$windows_home" ]; then
+        printf 'PowerShell HOME is not accessible: %s\n' "$windows_home" >&2
+        exit 1
+    fi
+    copy_config "$HOME/dotfiles/config" "$windows_home/.config"
+)
+
 link_config() {
     if [ -d "$2" ] && [ ! -L "$2" ]; then
         printf 'Skipping existing directory: %s\n' "$2" >&2
@@ -128,6 +150,9 @@ if [ "$os" = "Darwin" ]; then
     run_step WARNING link_config "$HOME/Library/CloudStorage/Box-Box/" "$HOME/Box"
     run_step WARNING link_config "/opt/zerobrew/bin/podman" "/opt/zerobrew/bin/docker"
 elif [ "$os" = "Linux" ]; then
+    if [ -n "${WSL_DISTRO_NAME:-}" ] || grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null; then
+        run_step ERROR copy_windows_config
+    fi
     if [ -x /usr/bin/flatpak ]; then
         run_step ERROR copy_config "$HOME/dotfiles/bin/flatpak" "$HOME/.config/homebrew/zerobrew_shims/flatpak"
     fi
