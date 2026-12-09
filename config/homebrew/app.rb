@@ -25,15 +25,14 @@ if OS.mac?
   mas 'Clean Links', id: 6_747_395_062
   mas 'Pure Paste', id: 1_611_378_436
 elsif OS.wsl?
-  winget 'npiperelay', id: 'albertony.npiperelay'
-  winget 'Bitwarden', id: 'Bitwarden.Bitwarden'
-  winget 'Box', id: 'Box.Box'
-  winget 'Brave', id: 'Brave.Brave'
-  winget 'Webex', id: 'Cisco.Webex'
-  winget 'Windows Terminal', id: 'Microsoft.WindowsTerminal'
-  winget 'Wox', id: 'Wox.Wox'
+  winget 'albertony.npiperelay'
+  winget 'Bitwarden.Bitwarden'
+  winget 'Box.Box'
+  winget 'Brave.Brave'
+  winget 'Cisco.Webex'
   winget 'OpenAI.ChatGPT'
-  winget '9PLM9XGG6VKS'
+  winget 'wez.wezterm'
+  winget 'Wox.Wox'
 elsif OS.linux?
   flatpak 'com.automattic.Beeper', remote: 'flatpark'
   flatpak 'com.bitwarden.desktop'
