@@ -172,7 +172,7 @@ checkpy() {
 }
 alias cb='ln -sf .build/compile_commands.json compile_commands.json; cmake -S . -B .build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -G Ninja -DPython_EXECUTABLE="$(git rev-parse --show-toplevel)/.venv/bin/python"'
 alias cdev="cmake --build .build -j 16"
-alias latexindent='latexindent -s -w -c ~/.cache/latexindent **/*.(tex|bib|sty|cls)(N)'
+alias latexindent='latexindent -s -w -m -l -c ~/.cache/latexindent/ **/*.(tex|bib|sty|cls)(N)'
 bws() { export BW_SESSION="$(bw unlock --raw)"; }
 cformat() { git ls-files -z -- '*.c' '*.cc' '*.cpp' '*.h' '*.hpp' | xargs -0 -r -P 2 -n 1 -t clang-format -i; }
 vgrep() {
