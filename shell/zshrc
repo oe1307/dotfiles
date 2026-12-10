@@ -89,6 +89,7 @@ export GIT_SSH_COMMAND="$(command -v ssh) -F $HOME/.ssh/config"
 export HISTORY_SUBSTRING_SEARCH_HIGHLIGHT_FOUND=false
 export HISTORY_SUBSTRING_SEARCH_HIGHLIGHT_NOT_FOUND=false
 export PYTHONWARNINGS="ignore::UserWarning:IPython.core.interactiveshell"
+export CHROME_PATH="/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"
 
 mkdir -p "$XDG_STATE_HOME"
 chmod 700 "$XDG_STATE_HOME"
