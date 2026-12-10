@@ -155,6 +155,10 @@ elif [ "$os" = "Linux" ]; then
     fi
     if [ -x /usr/bin/flatpak ]; then
         run_step ERROR copy_config "$HOME/dotfiles/bin/flatpak" "$HOME/.config/homebrew/zerobrew_shims/flatpak"
+        run_step ERROR "$HOME/dotfiles/bin/flatpak" remote-add --user --if-not-exists \
+            flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+        run_step ERROR "$HOME/dotfiles/bin/flatpak" remote-add --user --if-not-exists \
+            flatpark https://dl.flatpark.org/flatpark.flatpakrepo
     fi
     run_step WARNING enable_brew_autoupdate
     run_step WARNING link_config "$HOME/.local/share/zerobrew/prefix/bin/podman" "$HOME/.local/share/zerobrew/prefix/bin/docker"

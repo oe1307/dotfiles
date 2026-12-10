@@ -11,8 +11,3 @@ fi
 if [ -d "$config_dir" ]; then
     chmod go-w "$config_dir"
 fi
-
-if command -v flatpak >/dev/null 2>&1; then
-    sudo flatpak remote-add --system --if-not-exists \
-        flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-fi
