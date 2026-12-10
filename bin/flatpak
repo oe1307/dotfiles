@@ -14,4 +14,45 @@ fi
 
 # Do not change the caller's PATH, GnuPG home, or running agents.
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+
+# Homebrew Bundle explicitly uses --system for installs and cleanup.
+# Keep package and remote management per-user; use /usr/bin/flatpak directly
+# for intentional system-wide operations.
+reject_named_installation() {
+    printf '%s\n' 'flatpak: use /usr/bin/flatpak for named system installations' >&2
+    exit 2
+}
+
+run_user_flatpak() {
+    # Also accept scope options before the subcommand.
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --system|--user|-u) shift ;;
+            --installation|--installation=*) reject_named_installation ;;
+            *) break ;;
+        esac
+    done
+
+    case "${1:-}" in
+        install|update|uninstall|remove|list|info|remote-add|remote-delete|remote-modify|remote-list|remotes|remote-ls|remote-info)
+            subcommand=$1
+            shift
+            parse_options=1
+            for arg do
+                shift
+                if [ "$parse_options" -eq 1 ]; then
+                    case "$arg" in
+                        --system|--user|-u) continue ;;
+                        --installation|--installation=*) reject_named_installation ;;
+                        --) parse_options=0 ;;
+                    esac
+                fi
+                set -- "$@" "$arg"
+            done
+            exec /usr/bin/flatpak "$subcommand" --user "$@"
+            ;;
+    esac
+}
+
+run_user_flatpak "$@"
 exec /usr/bin/flatpak "$@"
