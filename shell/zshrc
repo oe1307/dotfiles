@@ -43,6 +43,7 @@ elif [[ -n "$WSL_DISTRO_NAME" ]]; then
     bindkey "$terminfo[kcud1]" history-substring-search-down
     export NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
     export FLATPAK_FORCE_TEXT_AUTH=1
+    alias winget="winget.exe"
 elif [[ "$os" == Linux ]]; then
     export ZSH_PLUGIN="$HOME/.local/share/zerobrew/prefix/share"
     export PATH="$HOME/.local/share/zerobrew/prefix/sbin:$PATH"

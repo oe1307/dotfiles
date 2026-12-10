@@ -2,7 +2,6 @@
 
 tap 'zerobrewhq/tap', trusted: true
 brew 'zerobrewhq/tap/zerobrew', trusted: true
-cask 'font-hackgen', args: { fontdir: '~/.local/share/fonts' }
 cask 'font-hackgen-nerd', args: { fontdir: '~/.local/share/fonts' }
 cask 'font-symbols-only-nerd-font'
 cask 'font-times-new-roman'
@@ -26,11 +25,10 @@ if OS.mac?
   mas 'Pure Paste', id: 1_611_378_436
 elsif OS.wsl?
   winget 'albertony.npiperelay'
+  winget 'BinaryFortress.ClipboardFusion'
   winget 'Bitwarden.Bitwarden'
   winget 'Box.Box'
   winget 'Brave.Brave'
-  winget 'Cisco.Webex'
-  winget 'TheDocumentFoundation.LibreOffice'
   winget 'wez.wezterm'
   winget 'Wox.Wox'
 elsif OS.linux?
