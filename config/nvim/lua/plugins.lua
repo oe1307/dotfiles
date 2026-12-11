@@ -136,7 +136,14 @@ return {
             formatters = {
                 stylua = { prepend_args = { "--indent-type", "Spaces" } },
                 shfmt_zsh = { inherit = "shfmt", prepend_args = { "-ln=zsh" } },
-                latexindent = { prepend_args = { "-g", "/dev/null" } },
+                latexindent = {
+                    prepend_args = {
+                        "-m",
+                        "-l",
+                        "-c",
+                        vim.fn.expand("~/.cache/latexindent/"),
+                    },
+                },
                 rubocop = { prepend_args = { "--enable-pending-cops" } },
             },
         },
