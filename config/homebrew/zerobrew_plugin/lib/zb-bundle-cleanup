@@ -11,7 +11,10 @@ Usage: zb bundle cleanup [-f FILE] [-n | --force] [--explain]
   --force          Uninstall verified removal candidates
   --explain        Show retained runtime dependencies and their parents
   -h, --help       Show this help
-Uses local ZeroBrew metadata. Any unknown package, version/hash mismatch,
+Uses verified saved dependency metadata or matching local ZeroBrew metadata.
+Verified bottle snapshots are saved under ROOT/plugin-metadata/v1 before/after
+native metadata-changing commands and when reading the dependency graph.
+Any unknown package, version/hash mismatch without a saved snapshot,
 missing dependency or unresolved root blocks deletion. Review tools used
 outside the Brewfile before applying. Never runs zb gc.
 USAGE
@@ -40,6 +43,7 @@ zb_section 'Missing Brewfile packages:' "$plan/missing"
 if [ "$explain" -eq 1 ]; then
     zb_section 'Brewfile roots:' "$plan/roots"
     zb_section 'Required dependencies (dependency <- parent):' "$plan/required"
+    zb_section 'Using saved dependency metadata (current cache differs):' "$state/saved"
 fi
 zb_section 'Unverified installed packages:' "$state/unknown"
 zb_section 'Missing runtime dependencies (parent -> dependency):' "$state/missing-deps"
@@ -61,10 +65,10 @@ zb_section 'Removal candidates (dependents first):' "$plan/order"
 if [ "$force" -eq 0 ]; then
     printf '%s\n' 'Dry run: nothing removed. Review external uses before applying.'; exit 0
 fi
-# Compare the entire installed records and relevant metadata, not just names.
+# Compare installed records, current metadata and the effective saved graph.
 zb_parse_manifest "$manifest" "$zb_tmp/requested-again" 0
 zb_collect "$zb_tmp/state-again"
-for file in records metadata; do
+for file in records metadata names unknown edges missing-deps; do
     cmp -s "$state/$file" "$zb_tmp/state-again/$file" || zb_die 'installed state or metadata changed; rerun cleanup'
 done
 cmp -s "$zb_tmp/requested" "$zb_tmp/requested-again" || zb_die 'Brewfile changed; rerun cleanup'

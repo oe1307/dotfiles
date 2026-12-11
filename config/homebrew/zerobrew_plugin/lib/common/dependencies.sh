@@ -1,16 +1,18 @@
 # Shared graph and query helpers. Files contain sorted, tab-delimited records.
 zb_collect() (
     dir=$1
-    mkdir -p "$dir" || exit 1
+    mkdir -p "$dir/snapshots" || exit 1
     zb_installed "$dir/records" || exit 1
     cut -f1 "$dir/records" >"$dir/installed" || exit 1
     zb_formula_snapshot "$dir/records" "$dir/metadata" || exit 1
-    for file in names unknown edges missing-deps; do : >"$dir/$file.raw"; done
-    awk -v os="$zb_os" -v arch="$zb_arch" -v out="$dir" -f "$zb_common/graph.awk" "$dir/records" "$dir/metadata" || exit 1
-    for file in names unknown edges missing-deps; do
+    for file in names unknown edges missing-deps saved; do : >"$dir/$file.raw"; done
+    ZB_SNAPSHOT_ARCHIVE="$zb_archive" ZB_SNAPSHOT_STAGING="$dir/snapshots" \
+        awk -v os="$zb_os" -v arch="$zb_arch" -v out="$dir" -f "$zb_common/graph.awk" "$dir/records" "$dir/metadata" || exit 1
+    for file in names unknown edges missing-deps saved; do
         sort -u "$dir/$file.raw" >"$dir/$file" || exit 1
         rm -f "$dir/$file.raw"
     done
+    zb_save_snapshots "$dir/snapshots" || printf '%s\n' 'warning: could not save verified dependency metadata' >&2
 )
 # Resolve names with exact installed names taking precedence, as in v2.
 # Missing roots are kept in the query so check/cleanup can report them.

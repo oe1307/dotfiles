@@ -56,5 +56,48 @@ dispatch() {
     export ZB_PLUGIN_ROOT_OVERRIDE="$root" ZB_PLUGIN_PREFIX_OVERRIDE="$prefix"
     exec "$plugin_dir/$plugin" "$@"
 }
+# Native commands that may install packages or refresh formula metadata (even
+# implicitly). Parse only leading native options; never rewrite native argv.
+snapshot_args() {
+    root= prefix=
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --root|--prefix|--concurrency)
+                [ "$#" -ge 2 ] && [ -n "$2" ] || return 1
+                case "$2" in -*) return 1 ;; esac
+                case "$1" in --root) root=$2 ;; --prefix) prefix=$2 ;; esac
+                shift 2 ;;
+            --root=*) root=${1#*=}; [ -n "$root" ] || return 1; shift ;;
+            --prefix=*) prefix=${1#*=}; [ -n "$prefix" ] || return 1; shift ;;
+            --concurrency=*|--auto-init|--verbose|--quiet|-v|-vv|-vvv|-q) shift ;;
+            *) break ;;
+        esac
+    done
+    case "${1-}" in
+        install|upgrade|update|migrate|outdated|info|doctor|postinstall|run|bundle) ;;
+        *) return 1 ;;
+    esac
+    export ZB_PLUGIN_ROOT_OVERRIDE="$root" ZB_PLUGIN_PREFIX_OVERRIDE="$prefix"
+}
+capture() (
+    zb_common=$plugin_dir/common
+    . "$zb_common/load.sh" || exit 1
+    zb_init
+    # First install / initialization may not have created these yet.
+    [ -f "$zb_db" ] && [ -f "$zb_cache" ] || exit 0
+    zb_collect "$zb_tmp/state"
+)
+capture_if_possible() {
+    capture >/dev/null || printf '%s\n' 'warning: could not capture ZeroBrew dependency metadata' >&2
+}
 if dispatch "$@"; then exit 0; fi
+if [ -r "$plugin_dir/common/load.sh" ] && snapshot_args "$@"; then
+    capture_if_possible
+    status=0
+    "$native" "$@" || status=$?
+    # Failed native commands can still have installed packages or refreshed the
+    # cache. Capture whatever can be verified without hiding their exit status.
+    capture_if_possible
+    exit "$status"
+fi
 exec "$native" "$@"

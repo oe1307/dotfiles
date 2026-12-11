@@ -31,6 +31,7 @@ zb_init() {
     case "$zb_root" in /*) ;; *) zb_root=./$zb_root ;; esac
     zb_db=$zb_root/db/zb.sqlite3
     zb_cache=$zb_root/cache/api-cache.sqlite
+    zb_archive=$zb_root/plugin-metadata/v1/$zb_os-$zb_arch
     zb_tab=$(printf '\t')
     umask 077
     zb_tmp=$(mktemp -d "${TMPDIR:-/tmp}/zb-plugin.XXXXXXXX") || zb_die 'cannot create temporary directory'
