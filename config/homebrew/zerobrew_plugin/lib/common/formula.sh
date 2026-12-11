@@ -1,5 +1,7 @@
 # Export aliases, versions, bottle hashes and platform runtime edges in one
 # SQLite statement, so a refresh cannot mix metadata from different queries.
+# Homebrew uses_from_macos contexts can be strings or nonempty arrays.
+# Only runtime contexts contribute edges; reject unknown context types/values.
 zb_formula_snapshot() (
     installed=$1; output=$2
     zb_schema "$zb_cache" 2 || exit 1
@@ -36,9 +38,18 @@ SELECT 'M', name,
         AND json_type(deps)='array' AND json_type(uses)='array'
         AND json_type(body,'$.bottle.stable.files')='object'
         AND NOT EXISTS (SELECT 1 FROM json_each(deps) d WHERE d.type!='text')
-        AND NOT EXISTS (SELECT 1 FROM json_each(uses) u WHERE u.type NOT IN ('text','object') OR
-            (u.type='object' AND ((SELECT COUNT(*) FROM json_each(u.value))!=1 OR
-             EXISTS (SELECT 1 FROM json_each(u.value) c WHERE c.type!='text' OR c.value NOT IN ('runtime','build','test')))))
+        AND NOT EXISTS (
+            SELECT 1 FROM json_each(uses) u WHERE CASE u.type
+                WHEN 'text' THEN 0
+                WHEN 'object' THEN
+                    (SELECT COUNT(*) FROM json_each(u.value))!=1 OR EXISTS (
+                        SELECT 1 FROM json_each(u.value) c WHERE CASE c.type
+                            WHEN 'text' THEN c.value NOT IN ('runtime','build','test')
+                            WHEN 'array' THEN json_array_length(c.value)=0 OR EXISTS (
+                                SELECT 1 FROM json_each(c.value) t
+                                WHERE t.type!='text' OR t.value NOT IN ('runtime','build','test'))
+                            ELSE 1 END)
+                ELSE 1 END)
         THEN 'ok' ELSE 'invalid metadata' END
 FROM chosen
 UNION ALL
@@ -52,7 +63,10 @@ SELECT 'E', f.name, u.value, '' FROM chosen f, json_each(f.uses) u WHERE u.type=
 UNION ALL
 SELECT 'E', f.name, c.key, '' FROM chosen f, json_each(f.uses) u,
     json_each(CASE WHEN u.type='object' THEN u.value ELSE '{}' END) c
-WHERE u.type='object' AND c.value='runtime'
+WHERE u.type='object' AND CASE c.type
+    WHEN 'text' THEN c.value='runtime'
+    WHEN 'array' THEN EXISTS (SELECT 1 FROM json_each(c.value) t WHERE t.type='text' AND t.value='runtime')
+    ELSE 0 END
 ORDER BY 1,2,3,4;" >"$output" || zb_die 'cannot read formula index (try zb update)'
     [ -s "$output" ] || zb_die 'empty formula index (run zb update)'
 )
