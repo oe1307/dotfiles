@@ -4,9 +4,6 @@ BEGIN {
     FS=OFS="\t"
     archive=ENVIRON["ZB_SNAPSHOT_ARCHIVE"]
     staging=ENVIRON["ZB_SNAPSHOT_STAGING"]
-    atom="[A-Za-z0-9][A-Za-z0-9_.+@-]*"
-    core="^" atom "$"
-    pkg="^(" atom "|" atom "/" atom "/" atom "|cask:" atom ")$"
 }
 function normalize(n) {
     sub(/^homebrew\/core\//,"",n)
@@ -19,7 +16,6 @@ function compatible(tag) {
     if(tag ~ /_linux$/) return 0
     return arch=="arm64" ? tag ~ /^arm64_/ : tag !~ /^arm64_/
 }
-function bottle_hash(h) { return length(h)==64 && h ~ /^[0-9a-fA-F]+$/ }
 function invalid(msg) { print "error: " msg > "/dev/stderr"; failed=1; exit 1 }
 function edge(n,d) {
     print n,d > (out "/edges.raw")
@@ -28,21 +24,12 @@ function edge(n,d) {
 # Saved edges were already normalized against the aliases at capture time.
 # Do not reinterpret them using a newer alias map. Check the entire file before
 # trusting any edge; a truncated or mismatched snapshot is not verification.
-function saved(n,    file,line,f,deps,seen,status,count,i) {
+function saved(n,    file,deps,status,i) {
     if(archive=="" || n !~ core || !bottle_hash(hash[n])) return 0
     file=archive "/" n "-" hash[n]
-    if((getline line < file)!=1) { close(file); return 0 }
-    if(split(line,f,FS)!=5 || f[1]!="ZB1" || f[2]!=n ||
-       ("v" f[3])!=("v" installed[n]) || ("h" f[4])!=("h" hash[n]) || f[5] !~ /^[0-9]+$/) {
-        close(file); return 0
-    }
-    while((status=(getline line < file))>0) {
-        if(line !~ pkg || seen[line]++) { close(file); return 0 }
-        deps[++count]=line
-    }
-    close(file)
-    if(status!=0 || count+0!=f[5]+0) return 0
-    for(i=1;i<=count;i++) edge(n,deps[i])
+    status=snapshot_read(file,n,installed[n],hash[n],deps)
+    if(status<=0) return 0
+    for(i=1;i<status;i++) edge(n,deps[i])
     return 1
 }
 function stage(n,    file,i) {

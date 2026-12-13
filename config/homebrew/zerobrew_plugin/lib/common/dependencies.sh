@@ -7,7 +7,7 @@ zb_collect() (
     zb_formula_snapshot "$dir/records" "$dir/metadata" || exit 1
     for file in names unknown edges missing-deps saved; do : >"$dir/$file.raw"; done
     ZB_SNAPSHOT_ARCHIVE="$zb_archive" ZB_SNAPSHOT_STAGING="$dir/snapshots" \
-        awk -v os="$zb_os" -v arch="$zb_arch" -v out="$dir" -f "$zb_common/graph.awk" "$dir/records" "$dir/metadata" || exit 1
+        awk -v os="$zb_os" -v arch="$zb_arch" -v out="$dir" -f "$zb_common/snapshot.awk" -f "$zb_common/graph.awk" "$dir/records" "$dir/metadata" || exit 1
     for file in names unknown edges missing-deps saved; do
         sort -u "$dir/$file.raw" >"$dir/$file" || exit 1
         rm -f "$dir/$file.raw"
