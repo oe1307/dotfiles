@@ -68,7 +68,7 @@ fi
 export XDG_CACHE_HOME=$HOME/.cache
 export XDG_DATA_HOME=$HOME/.local/share
 export XDG_STATE_HOME=$HOME/.local/state
-export XDG_CONFIG_HOME=$HOME/.config
+export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 export PATH="$XDG_CONFIG_HOME/homebrew/zerobrew_shims:$PATH"
 export PKG_CONFIG_PATH="$ZEROBREW_PREFIX/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
 export ZSH_AUTO=$ZSH_PLUGIN/zsh-autosuggestions/zsh-autosuggestions.zsh
@@ -160,8 +160,28 @@ bb() {
     brew upgrade &&
         brew bundle --file="$XDG_CONFIG_HOME/homebrew/app.rb"
 }
-alias zbb="cd $HOME/.config/homebrew && zb bundle && cd - >/dev/null;"
-alias zbc="cd $HOME/.config/homebrew && zb bundle cleanup"
+unalias zbb zbc 2>/dev/null || true
+_zb_bundle() {
+    local subcommand="$1"
+    shift
+    local arg
+    for arg in "$@"; do
+        case "$arg" in
+            -f|--file|--file=*|-f?*)
+                zb bundle "$subcommand" "$@"
+                return $?
+                ;;
+            --) break ;;
+        esac
+    done
+    zb bundle "$subcommand" --file "${XDG_CONFIG_HOME:-$HOME/.config}/homebrew/Brewfile" "$@"
+}
+zbb() {
+    _zb_bundle install "$@"
+}
+zbc() {
+    _zb_bundle cleanup "$@"
+}
 alias bbc="HOMEBREW_NO_AUTO_UPDATE=1 brew bundle cleanup --file='$XDG_CONFIG_HOME/homebrew/app.rb' </dev/null"
 unalias checkpy 2>/dev/null || true
 checkpy() {
@@ -242,5 +262,5 @@ if hash podman >/dev/null 2>&1; then
     unset podman_socket
 fi
 zb() {
-    command ~/.config/homebrew/zerobrew_plugin/run "$@"
+    command "${XDG_CONFIG_HOME:-$HOME/.config}/homebrew/zerobrew_plugin/run" "$@"
 }
