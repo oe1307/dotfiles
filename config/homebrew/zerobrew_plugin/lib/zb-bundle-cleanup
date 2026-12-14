@@ -7,10 +7,12 @@ usage() {
     cat <<'USAGE'
 Usage: zb bundle cleanup [-f FILE] [-n | --force] [--explain]
   -f, --file FILE  Brewfile (default: Brewfile)
+                   Also accepts -fFILE, -f=FILE and --file=FILE
   -n, --dry-run    Preview only (default)
   --force          Uninstall verified removal candidates
   --explain        Show retained runtime dependencies and their parents
   -h, --help       Show this help
+  --               End of options (no positional arguments)
 Uses verified saved dependency metadata or matching local ZeroBrew metadata.
 Verified bottle snapshots are saved under ROOT/plugin-metadata/v1 before/after
 native metadata-changing commands and when reading the dependency graph.
@@ -25,11 +27,14 @@ while [ "$#" -gt 0 ]; do
     case "$1" in
         -f|--file) [ "$#" -ge 2 ] || zb_die "$1 requires a file"; manifest=$2; shift 2 ;;
         --file=*) manifest=${1#*=}; shift ;;
+        -f=*) manifest=${1#-f=}; shift ;;
+        -f?*) manifest=${1#-f}; shift ;;
         -n|--dry-run) dry=1; shift ;;
         --force) force=1; shift ;;
         --explain) explain=1; shift ;;
         --all-deps-listed) printf '%s\n' 'warning: --all-deps-listed is obsolete; verification cannot be bypassed' >&2; shift ;;
         -h|--help) usage; exit 0 ;;
+        --) shift; [ "$#" -eq 0 ] || zb_die "unexpected argument after --: $1"; break ;;
         *) zb_die "unknown argument: $1" ;;
     esac
 done
