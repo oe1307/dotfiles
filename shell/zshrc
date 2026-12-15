@@ -162,8 +162,6 @@ alias python="ipython"
 alias grep="grep --color=auto -d skip"
 alias lsgpu="watch -n 1 nvidia-smi"
 alias pin="uv pip install"
-alias clang-tidy="$ZEROBREW_PREFIX/opt/llvm/bin/clang-tidy"
-alias clang-format="$ZEROBREW_PREFIX/opt/llvm/bin/clang-format"
 alias bb="HOMEBREW_NO_ASK=1 brew upgrade && brew bundle --file='$XDG_CONFIG_HOME/homebrew/app.rb'"
 alias zbb="_zb_bundle install"
 alias zbc="_zb_bundle cleanup"
@@ -172,7 +170,7 @@ alias checkpy="ruff check --fix --unsafe-fixes .; ruff format .; uv run basedpyr
 alias cb='ln -sf .build/compile_commands.json compile_commands.json; cmake -S . -B .build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -G Ninja -DPython_EXECUTABLE="$(git rev-parse --show-toplevel)/.venv/bin/python"'
 alias cdev="cmake --build .build -j 16"
 alias latexindent='latexindent -s -w -m -l -c ~/.cache/latexindent/ **/*.(tex|bib|sty|cls)(N)'
-alias cformat="git ls-files -z -- '*.c' '*.cc' '*.cpp' '*.h' '*.hpp' | xargs -0 -r -P 2 -n 1 -t $ZEROBREW_PREFIX/opt/llvm/bin/clang-format -i;"
+alias cformat="git ls-files -z -- '*.c' '*.cc' '*.cpp' '*.h' '*.hpp' | xargs -0 -r -P 2 -n 1 -t clang-format -i --"
 
 # alternative command
 if hash starship 2>/dev/null; then eval "$(starship init zsh)"; else echo "starship not found"; fi
