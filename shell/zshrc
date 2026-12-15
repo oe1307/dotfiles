@@ -151,6 +151,8 @@ alias gt='git add -A && git commit && git pull --rebase && git push'
 alias gcl="git clean -fdX"
 gn() { git clone "git@github.com:oe1307/$1" "${@:2}"; }
 
+gi() { command "$XDG_CONFIG_HOME/github/gi" "$@"; }
+
 # alias
 alias c="clear"
 alias cdr="cd $WORKDIR"

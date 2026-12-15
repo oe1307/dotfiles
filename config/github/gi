@@ -1,0 +1,101 @@
+#!/bin/sh
+
+usage() {
+    cat <<'USAGE'
+Usage: gi [-R [HOST/]OWNER/REPO] [--issue NUMBER] [--pr NUMBER] [--pr-list]
+
+  -i, --issue NUMBER  Show issue details and comments (JSON).
+  -p, --pr NUMBER     Show pull request details (JSON) and diff.
+      --pr-list       List up to 1000 pull requests in all states (JSON).
+  -R, --repo REPO     Override the repository (defaults to GH_REPO or the current repository).
+  -h, --help          Show this help.
+
+Issue, PR, and PR list options can be combined.
+USAGE
+}
+
+fail() {
+    printf 'gi: %s\n' "$1" >&2
+    printf 'Run gi --help for usage.\n' >&2
+    exit 2
+}
+
+issue=
+pr=
+pr_list=false
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        -i|--issue|-p|--pr)
+            case "${2:-}" in
+                ''|0*|*[!0-9]*) fail "$1 requires a positive integer" ;;
+            esac
+            case "$1" in
+                -i|--issue)
+                    [ -z "$issue" ] || fail '--issue can only be specified once'
+                    issue=$2
+                    ;;
+                -p|--pr)
+                    [ -z "$pr" ] || fail '--pr can only be specified once'
+                    pr=$2
+                    ;;
+            esac
+            shift 2
+            ;;
+        --pr-list)
+            pr_list=true
+            shift
+            ;;
+        -R|--repo)
+            case "${2:-}" in
+                ''|-*) fail "$1 requires [HOST/]OWNER/REPO" ;;
+            esac
+            export GH_REPO="$2"
+            shift 2
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *) fail "unknown argument: $1" ;;
+    esac
+done
+
+if [ -z "$issue" ] && [ -z "$pr" ] && [ "$pr_list" = false ]; then
+    fail 'specify --issue, --pr, or --pr-list'
+fi
+if ! command -v gh >/dev/null 2>&1; then
+    printf 'gi: GitHub CLI (gh) is required\n' >&2
+    exit 127
+fi
+
+export GH_PAGER=cat NO_COLOR=1
+issue_fields=number,title,body,state,author,assignees,labels,comments,createdAt,updatedAt,url
+pr_fields=number,title,body,state,author,assignees,labels,baseRefName,headRefName,createdAt,updatedAt,mergedAt,reviewDecision,url
+
+# Keep standalone issue/list output as JSON; label combined output.
+if [ -n "$issue" ]; then
+    if [ -n "$pr" ] || [ "$pr_list" = true ]; then
+        printf '=== Issue #%s ===\n' "$issue"
+    fi
+    gh issue view "$issue" --json "$issue_fields" || exit $?
+fi
+
+if [ "$pr_list" = true ]; then
+    if [ -n "$issue" ]; then
+        printf '\n=== Pull requests ===\n'
+    elif [ -n "$pr" ]; then
+        printf '=== Pull requests ===\n'
+    fi
+    gh pr list --state all --limit 1000 --json "$pr_fields" || exit $?
+fi
+
+if [ -n "$pr" ]; then
+    if [ -n "$issue" ] || [ "$pr_list" = true ]; then
+        printf '\n'
+    fi
+    printf '=== PR #%s ===\n' "$pr"
+    gh pr view "$pr" --json "$pr_fields" || exit $?
+    printf '\n=== PR #%s diff ===\n' "$pr"
+    gh pr diff "$pr" --color never
+fi
