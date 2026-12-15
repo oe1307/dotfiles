@@ -73,6 +73,19 @@ link_clangd_config() (
     ln -snv "$src" "$dst"
 )
 
+ensure_nvram() (
+    key=$1
+    value=$2
+
+    if current=$(nvram "$key" 2>/dev/null) &&
+        [ "$current" = "$(printf '%s\t%s' "$key" "$value")" ]; then
+        printf 'Skipping already configured NVRAM: %s=%s\n' "$key" "$value"
+        exit 0
+    fi
+
+    sudo nvram "$key=$value"
+)
+
 enable_brew_autoupdate() {
     if ! command -v systemctl >/dev/null 2>&1; then
         printf 'systemctl not found; skipping Homebrew autoupdate\n' >&2
@@ -144,7 +157,7 @@ if [ "$os" = "Darwin" ]; then
     run_step WARNING defaults write -g AppleEnableSwipeNavigateWithScrolls -bool false
     run_step WARNING defaults write com.apple.AppleMultitouchTrackpad ForceSuppressed -bool true
     run_step WARNING defaults write com.apple.dock orientation -string left
-    run_step WARNING sudo nvram BootPreference=%00
+    run_step WARNING ensure_nvram BootPreference %00
     run_step WARNING brew autoupdate delete
     run_step WARNING brew autoupdate start 12h --upgrade --cleanup --immediate --sudo
     run_step WARNING link_config "$HOME/Library/CloudStorage/Box-Box/" "$HOME/Box"
