@@ -11,14 +11,10 @@ if OS.mac?
   tap 'yksr-melt/meltype', 'https://github.com/yksr-melt/Meltype.git', trusted: true
   brew 'mas'
   brew 'pinentry-mac'
-  cask 'alt-tab'
-  cask 'amical'
   cask 'bitwarden'
   cask 'box-drive'
   cask 'brave-browser'
-  cask 'libreoffice'
   cask 'yksr-melt/meltype/meltype'
-  cask 'scroll-reverser'
   cask 'wezterm@nightly'
   cask 'wox'
   mas 'Clean Links', id: 6_747_395_062
