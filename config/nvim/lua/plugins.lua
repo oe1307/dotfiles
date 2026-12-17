@@ -193,8 +193,6 @@ return {
                 capabilities = cap,
                 cmd = {
                     "clangd",
-                    "--background-index",
-                    "--clang-tidy",
                     "--completion-style=detailed",
                     "--limit-results=200",
                     "--limit-references=0",

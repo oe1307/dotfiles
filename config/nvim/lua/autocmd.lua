@@ -30,5 +30,8 @@ autocmd("LspAttach", {
         if client and client:supports_method("textDocument/inlayHint") then
             vim.lsp.inlay_hint.enable(true, { bufnr = args.buf })
         end
+        if client and client.name == "clangd" then
+            vim.keymap.set("n", "<C-s>", "<Cmd>LspClangdSwitchSourceHeader<CR>", { buffer = args.buf, silent = true })
+        end
     end,
 })

@@ -1,5 +1,4 @@
 Diagnostics:
-  UnusedIncludes: Strict
   MissingIncludes: Strict
 
   ClangTidy:
@@ -7,16 +6,6 @@ Diagnostics:
       - bugprone-*
       - performance-*
       - modernize-*
-      - clang-analyzer-*
-    FastCheckFilter: Strict
-
-Completion:
-  AllScopes: Yes
-  ArgumentLists: FullPlaceholders
-  HeaderInsertion: IWYU
-
-InlayHints:
-  Enabled: true
-  ParameterNames: true
-  DeducedTypes: true
-  Designators: true
+      - readability-redundant-*
+      - readability-simplify-*
+      - readability-container-*
