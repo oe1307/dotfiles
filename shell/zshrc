@@ -168,6 +168,7 @@ alias bb="HOMEBREW_NO_ASK=1 brew upgrade && brew bundle --file='$XDG_CONFIG_HOME
 alias zbb="_zb_bundle install"
 alias zbc="_zb_bundle cleanup"
 alias bbc="HOMEBREW_NO_AUTO_UPDATE=1 brew bundle cleanup --file='$XDG_CONFIG_HOME/homebrew/app.rb' </dev/null"
+alias run-clang-tidy="run-clang-tidy -p .build -fix -format -allow-no-checks"
 alias checkpy="ruff check --fix --unsafe-fixes .; ruff format .; uv run basedpyright; "
 alias cb='ln -sf .build/compile_commands.json compile_commands.json; cmake -S . -B .build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -G Ninja -DPython_EXECUTABLE="$(git rev-parse --show-toplevel)/.venv/bin/python"'
 alias cdev="cmake --build .build -j 16"

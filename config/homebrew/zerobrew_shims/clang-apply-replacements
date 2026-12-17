@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+
+case "$(uname -s)" in
+    Darwin) default_prefix=/opt/zerobrew ;;
+    Linux) default_prefix="$HOME/.local/share/zerobrew/prefix" ;;
+    *) printf '%s\n' 'clang-apply-replacements: unsupported operating system' >&2; exit 1 ;;
+esac
+
+prefix=${ZEROBREW_PREFIX:-$default_prefix}
+native="$prefix/opt/llvm/bin/clang-apply-replacements"
+
+if [ ! -f "$native" ] || [ ! -x "$native" ]; then
+    printf 'clang-apply-replacements: ZeroBrew executable not found or not executable: %s\n' "$native" >&2
+    exit 127
+fi
+
+exec "$native" "$@"
