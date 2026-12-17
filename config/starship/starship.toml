@@ -4,6 +4,11 @@ $hostname\
 $directory\
 $python\
 $git_branch\
+$git_status\
+$git_state\
+$cmd_duration\
+$status\
+$memory_usage\
 $line_break\
 $character\
 """
@@ -30,8 +35,36 @@ format = '[ $branch(:$remote_branch)]($style) '
 [python]
 symbol = " "
 version_format = '${raw}'
-format = '[${symbol}(${version})]($style) '
+format = '[${symbol}(${version})( \($virtualenv\))]($style) '
 
 [character]
 success_symbol = '[\$](white)'
-error_symbol = '[\$](white)'
+error_symbol = '[\$](red)'
+
+[git_status]
+style = "red"
+format = '([$all_status$ahead_behind]($style) )'
+stashed = '*${count} '
+ahead = '⇡${count} '
+behind = '⇣${count} '
+diverged = '⇡${ahead_count} ⇣${behind_count} '
+modified = '!${count} '
+staged = '+${count} '
+untracked = '?${count} '
+deleted = '✘${count} '
+
+[cmd_duration]
+min_time = 2000
+format = '[󱎫 $duration]($style) '
+style = "yellow"
+
+[status]
+disabled = false
+format = '[exit:$status]($style) '
+style = "bold red"
+
+[memory_usage]
+disabled = false
+threshold = 80
+format = '[RAM $ram_pct]($style) '
+style = "bold yellow"
