@@ -36,6 +36,7 @@ format = '[ $branch(:$remote_branch)]($style) '
 symbol = " "
 version_format = '${raw}'
 format = '[${symbol}(${version})( \($virtualenv\))]($style) '
+python_binary = [".venv/bin/python", "python3", "python"]
 
 [character]
 success_symbol = '[\$](white)'
