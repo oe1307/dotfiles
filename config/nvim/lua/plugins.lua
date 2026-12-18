@@ -216,10 +216,14 @@ return {
                             onEdit = true,
                         },
                         diagnosticsDelay = 300,
+                        diagnostics = {
+                            ignoredPatterns = {
+                                "Undefined reference",
+                            },
+                        },
                     },
                 },
             })
-            -- vim.lsp.config("verible", { capabilities = cap })
 
             vim.lsp.enable({
                 "basedpyright",
