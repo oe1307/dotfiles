@@ -12,7 +12,9 @@ copy_config() (
     elif [ -L "$src" ]; then
         printf 'Skipping source symbolic link: %s\n' "$src" >&2
     elif [ -d "$src" ]; then
-        mkdir -p "$dst" || { printf 'Cannot create directory: %s\n' "$dst" >&2; exit 1; }
+        mkdir -p "$dst" || {
+            printf 'Cannot create directory: %s\n' "$dst" >&2; exit 1
+        }
         failed=0
         for entry in "$src"/* "$src"/.[!.]* "$src"/..?*; do
             [ -e "$entry" ] || [ -L "$entry" ] || continue
@@ -22,7 +24,9 @@ copy_config() (
     elif [ -e "$dst" ] && [ ! -f "$dst" ]; then
         printf 'Skipping non-regular destination: %s\n' "$dst" >&2
     else
-        cp -i "$src" "$dst" || { printf 'Cannot copy: %s -> %s\n' "$src" "$dst" >&2; exit 1; }
+        cp -i "$src" "$dst" || {
+            printf 'Cannot copy: %s -> %s\n' "$src" "$dst" >&2; exit 1
+        }
     fi
 )
 
@@ -37,8 +41,10 @@ copy_windows_config() (
         exit 1
     fi
     case "$windows_home" in
-        /*) ;;
-        *) printf 'Invalid PowerShell HOME path: %s\n' "$windows_home" >&2; exit 1 ;;
+    /*) ;;
+    *)
+        printf 'Invalid PowerShell HOME path: %s\n' "$windows_home" >&2; exit 1
+        ;;
     esac
     if [ ! -d "$windows_home" ]; then
         printf 'PowerShell HOME is not accessible: %s\n' "$windows_home" >&2
@@ -95,6 +101,45 @@ enable_brew_autoupdate() {
         systemctl --user enable --now brew-autoupdate.timer
 }
 
+configure_google_dns() (
+    if ! services=$(networksetup -listnetworkserviceorder); then
+        exit 1
+    fi
+
+    targets=$(printf '%s\n' "$services" | awk '
+        /^\([0-9]+\) / {
+            name = $0
+            sub(/^\([0-9]+\) /, "", name)
+            next
+        }
+        /^\(\*\) / {
+            name = ""
+            next
+        }
+        /^\(Hardware Port: / {
+            if (name != "" && $0 ~ /Hardware Port: (Wi-Fi,|[^,]*Ethernet|[^,]*LAN)/)
+                print name
+            name = ""
+        }
+    ')
+
+    if [ -z "$targets" ]; then
+        printf 'No Wi-Fi or Ethernet services found\n' >&2
+        exit 1
+    fi
+
+    failed=0
+    while IFS= read -r service; do
+        printf 'Configuring Google DNS: %s\n' "$service"
+        sudo networksetup -setdnsservers "$service" \
+            8.8.8.8 8.8.4.4 || failed=1
+    done <<EOF
+$targets
+EOF
+
+    exit "$failed"
+)
+
 required_failures=0
 optional_failures=0
 failures=
@@ -110,8 +155,8 @@ run_step() {
     failures="${failures}
   $step_kind (exit $step_status): $*"
     case "$step_kind" in
-        ERROR) required_failures=$((required_failures + 1)) ;;
-        WARNING) optional_failures=$((optional_failures + 1)) ;;
+    ERROR) required_failures=$((required_failures + 1)) ;;
+    WARNING) optional_failures=$((optional_failures + 1)) ;;
     esac
     return 0
 }
@@ -157,6 +202,7 @@ if [ "$os" = "Darwin" ]; then
     run_step WARNING defaults write -g AppleEnableSwipeNavigateWithScrolls -bool false
     run_step WARNING defaults write com.apple.AppleMultitouchTrackpad ForceSuppressed -bool true
     run_step WARNING defaults write com.apple.dock orientation -string left
+    run_step WARNING configure_google_dns
     run_step WARNING ensure_nvram BootPreference %00
     run_step WARNING brew autoupdate delete
     run_step WARNING brew autoupdate start 12h --upgrade --cleanup --immediate --sudo

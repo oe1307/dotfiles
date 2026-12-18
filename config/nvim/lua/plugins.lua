@@ -197,6 +197,7 @@ return {
                     "--limit-results=200",
                     "--limit-references=0",
                     "--pch-storage=memory",
+                    "--clang-tidy-checks=-modernize-use-trailing-return-type",
                 },
             })
             vim.lsp.config(

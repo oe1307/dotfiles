@@ -9,3 +9,6 @@ Diagnostics:
       - readability-redundant-*
       - readability-simplify-*
       - readability-container-*
+      - misc-include-cleaner
+    Remove:
+      - modernize-use-trailing-return-type
