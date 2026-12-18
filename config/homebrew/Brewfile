@@ -15,7 +15,6 @@ brew 'lazydocker'
 brew 'lazygit'
 brew 'llvm'
 brew 'lua-language-server'
-brew 'marp-cli'
 brew 'neovim'
 brew 'ninja'
 brew 'patchelf' # FIX: zb linkage --repair neovim
