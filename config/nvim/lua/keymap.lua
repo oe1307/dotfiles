@@ -3,8 +3,10 @@ local keymap = vim.keymap
 -- quit
 keymap.set("n", "<C-q>", ":q<Return>", { silent = true })
 
--- write
-keymap.set("n", "<C-w>", ":w<Return>", { silent = true })
+-- toggle wrap
+keymap.set("n", "<C-w>", function()
+    vim.wo.wrap = not vim.wo.wrap
+end, { silent = true })
 
 -- delete
 keymap.set("n", "d", "")
