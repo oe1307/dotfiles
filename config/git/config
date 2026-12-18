@@ -45,4 +45,28 @@
         git push -u origin \"$branch\" \"--force-with-lease=refs/heads/$branch:$remote_head\" || return 1; \
         echo \"Backup saved locally: $backup\"; \
     }; f"
-	sync-personal = "!f() {\n    repo=$(basename \"$(git rev-parse --show-toplevel)\") || return 1\n\n    origin_url=\"git@github.com:bunag/${repo}.git\"\n    personal_url=\"git@github.com:oe1307/${repo}.git\"\n\n    if [ \"$(git remote get-url origin)\" != \"$origin_url\" ]; then\n        echo \"Error: unexpected origin URL\"\n        return 1\n    fi\n\n    if ! git remote get-url personal >/dev/null 2>&1; then\n        git remote add personal \"$personal_url\" || return 1\n    elif [ \"$(git remote get-url personal)\" != \"$personal_url\" ]; then\n        echo \"Error: unexpected personal URL\"\n        return 1\n    fi\n\n    branch=$(git ls-remote --symref origin HEAD |\n        sed -n \"s|^ref: refs/heads/\\(.*\\)[[:space:]]HEAD$|\\1|p\")\n\n    if [ -z \"$branch\" ]; then\n        echo \"Error: default branch not found\"\n        return 1\n    fi\n\n    echo \"Syncing bunag/${repo} -> oe1307/${repo} (${branch})\"\n\n    git fetch --prune origin &&\n    git push \"$personal_url\" \\\n        \"refs/remotes/origin/${branch}:refs/heads/${branch}\"\n}; f"
+    sync-personal = "!f() { \
+        repo=$(basename \"$(git rev-parse --show-toplevel)\") || return 1; \
+        origin_url=\"git@github.com:bunag/${repo}.git\"; \
+        personal_url=\"git@github.com:oe1307/${repo}.git\"; \
+        if [ \"$(git remote get-url origin)\" != \"$origin_url\" ]; then \
+            echo 'Error: unexpected origin URL' >&2; \
+            return 1; \
+        fi; \
+        if ! git remote get-url personal >/dev/null 2>&1; then \
+            git remote add personal \"$personal_url\" || return 1; \
+        elif [ \"$(git remote get-url personal)\" != \"$personal_url\" ]; then \
+            echo 'Error: unexpected personal URL' >&2; \
+            return 1; \
+        fi; \
+        branch=$(git ls-remote --symref origin HEAD | \
+            sed -n 's|^ref: refs/heads/\\(.*\\)[[:space:]]HEAD$|\\1|p'); \
+        if [ -z \"$branch\" ]; then \
+            echo 'Error: default branch not found' >&2; \
+            return 1; \
+        fi; \
+        echo \"Syncing bunag/${repo} -> oe1307/${repo} ($branch)\"; \
+        git fetch --prune origin && \
+        git push \"$personal_url\" \
+            \"refs/remotes/origin/$branch:refs/heads/$branch\"; \
+    }; f"
