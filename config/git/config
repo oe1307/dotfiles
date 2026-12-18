@@ -1,6 +1,9 @@
 [include]
     path = ~/.ssh/git-user.conf
 
+[url "git@github.com:"]
+    insteadOf = https://github.co/
+
 [init]
     defaultBranch = main
 
