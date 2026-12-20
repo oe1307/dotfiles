@@ -48,7 +48,7 @@
         git push -u origin \"$branch\" \"--force-with-lease=refs/heads/$branch:$remote_head\" || return 1; \
         echo \"Backup saved locally: $backup\"; \
     }; f"
-    sync-personal = "!f() { \
+    sync = "!f() { \
         repo=$(basename \"$(git rev-parse --show-toplevel)\") || return 1; \
         origin_url=\"git@github.com:bunag/${repo}.git\"; \
         personal_url=\"git@github.com:oe1307/${repo}.git\"; \
