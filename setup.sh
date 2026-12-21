@@ -101,6 +101,30 @@ enable_brew_autoupdate() {
         systemctl --user enable --now brew-autoupdate.timer
 }
 
+enable_podman_agent() (
+    label=local.dotfiles.podman
+    src="$HOME/dotfiles/launchd/$label.plist"
+    dst="$HOME/Library/LaunchAgents/$label.plist"
+    domain="gui/$(id -u)"
+
+    plutil -lint "$src" || exit 1
+    mkdir -p "${dst%/*}" || exit 1
+    if [ -L "$dst" ] || { [ -e "$dst" ] && [ ! -f "$dst" ]; }; then
+        printf 'Skipping unexpected LaunchAgent destination: %s\n' "$dst" >&2
+        exit 1
+    fi
+
+    if ! cmp -s "$src" "$dst"; then
+        copy_config "$src" "$dst" && cmp -s "$src" "$dst" || exit 1
+        if launchctl print "$domain/$label" >/dev/null 2>&1; then
+            launchctl bootout "$domain/$label" || exit 1
+        fi
+    elif launchctl print "$domain/$label" >/dev/null 2>&1; then
+        exit 0
+    fi
+    launchctl bootstrap "$domain" "$dst"
+)
+
 configure_google_dns() (
     if ! services=$(networksetup -listnetworkserviceorder); then
         exit 1
@@ -130,6 +154,16 @@ configure_google_dns() (
 
     failed=0
     while IFS= read -r service; do
+        if ! current=$(networksetup -getdnsservers "$service"); then
+            printf 'Cannot read DNS servers: %s\n' "$service" >&2
+            failed=1
+            continue
+        fi
+        if [ "$current" = "$(printf '8.8.8.8\n8.8.4.4')" ] ||
+            [ "$current" = "$(printf '8.8.4.4\n8.8.8.8')" ]; then
+            printf 'Skipping already configured Google DNS: %s\n' "$service"
+            continue
+        fi
         printf 'Configuring Google DNS: %s\n' "$service"
         sudo networksetup -setdnsservers "$service" \
             8.8.8.8 8.8.4.4 || failed=1
@@ -208,6 +242,7 @@ if [ "$os" = "Darwin" ]; then
     run_step WARNING brew autoupdate start 12h --upgrade --cleanup --immediate --sudo
     run_step WARNING link_config "$HOME/Library/CloudStorage/Box-Box/" "$HOME/Box"
     run_step WARNING link_config "/opt/zerobrew/bin/podman" "/opt/zerobrew/bin/docker"
+    run_step WARNING enable_podman_agent
 elif [ "$os" = "Linux" ]; then
     if [ -n "${WSL_DISTRO_NAME:-}" ] || grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null; then
         run_step ERROR copy_windows_config
