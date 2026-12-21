@@ -421,14 +421,17 @@ return {
                     ["<S-Tab>"] = cmp.mapping.select_prev_item(),
                 }),
             })
-
+            cmp.setup.filetype({ "tex", "plaintex" }, {
+                window = {
+                    documentation = cmp.config.disable,
+                },
+            })
             cmp.setup.cmdline("/", {
                 mapping = cmp.mapping.preset.cmdline(),
                 sources = {
                     { name = "buffer" },
                 },
             })
-
             cmp.setup.cmdline(":", {
                 mapping = cmp.mapping.preset.cmdline(),
                 sources = cmp.config.sources({
