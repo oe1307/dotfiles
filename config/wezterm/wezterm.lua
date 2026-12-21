@@ -132,4 +132,20 @@ if not is_windows then
     })
 end
 
+if wezterm.gui then
+    config.key_tables = wezterm.gui.default_key_tables()
+
+    table.insert(config.key_tables.copy_mode, {
+        key = "UpArrow",
+        mods = "SHIFT",
+        action = wezterm.action.CopyMode({ MoveByPage = -0.5 }),
+    })
+
+    table.insert(config.key_tables.copy_mode, {
+        key = "DownArrow",
+        mods = "SHIFT",
+        action = wezterm.action.CopyMode({ MoveByPage = 0.5 }),
+    })
+end
+
 return config
