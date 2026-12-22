@@ -147,7 +147,25 @@ alias gb="git branch"
 alias gd="git diff"
 alias gl="git log"
 alias lg="lazygit"
-alias gt='git add -A && git commit && git pull --rebase && git push'
+unalias gt 2>/dev/null || true
+gt() {
+    if (( $# > 1 )) || [[ $# == 1 && "$1" != --manual ]]; then
+        echo "Usage: gt [--manual]" >&2
+        return 1
+    fi
+
+    git add -A || return
+    if [[ "${1:-}" == --manual ]]; then
+        git commit || return
+    else
+        local message
+        echo "Generating commit message with local Ollama..." >&2
+        message=$(sh "$XDG_CONFIG_HOME/git/ai-commit") || return
+        [[ -n "$message" ]] || return 1
+        git commit -e -m "$message" || return
+    fi
+    git pull --rebase && git push
+}
 alias gcl="git clean -fdX"
 gn() { git clone "git@github.com:oe1307/$1" "${@:2}"; }
 

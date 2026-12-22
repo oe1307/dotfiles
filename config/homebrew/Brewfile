@@ -17,6 +17,7 @@ brew 'llvm'
 brew 'lua-language-server'
 brew 'neovim'
 brew 'ninja'
+brew 'ollama'
 brew 'patchelf' # FIX: zb linkage --repair neovim
 brew 'podman'
 brew 'prettier'
