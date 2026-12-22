@@ -48,7 +48,19 @@ return {
         -- git diff
         "tpope/vim-fugitive",
         event = "VeryLazy",
-        keys = { { "gd", ":Gdiffsplit<Return>", silent = true } },
+        keys = {
+            {
+                "gd",
+                function()
+                    local source = vim.api.nvim_get_current_win()
+                    local wrap = vim.wo.wrap
+                    vim.cmd.Gdiffsplit()
+                    vim.wo[source][0].wrap = wrap
+                    vim.opt_local.wrap = wrap
+                end,
+                silent = true,
+            },
+        },
     },
     {
         -- syntax highlighting
