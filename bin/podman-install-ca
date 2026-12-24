@@ -1,0 +1,64 @@
+#!/bin/sh
+# Install one approved proxy CA into the running default Podman machine.
+# Usage: podman-install-ca "Keychain common name"
+#        podman-install-ca -f /path/to/approved-ca.pem
+set -eu
+
+die() { printf '%s\n' "$*" >&2; exit 1; }
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 1' HUP INT TERM
+
+case "$#:${1-}" in
+    2:-f) cat < "$2" > "$tmp/input" ;;
+    1:*) security find-certificate -a -c "$1" -p > "$tmp/input" ;;
+    *) die "Usage: $0 'Keychain common name' | $0 -f approved-ca.pem" ;;
+esac
+
+# Keychain searches match substrings. Never silently select the first match.
+[ "$(grep -c '^-----BEGIN CERTIFICATE-----' "$tmp/input")" = 1 ] ||
+    die "Expected one certificate. Use -f with a single approved PEM file."
+openssl x509 -in "$tmp/input" -out "$tmp/ca.pem"
+openssl x509 -in "$tmp/ca.pem" -noout -text | grep -q 'CA:TRUE' ||
+    die "Not a CA certificate."
+openssl x509 -in "$tmp/ca.pem" -noout -subject -issuer -dates -sha256 -fingerprint
+printf 'Confirm the SHA-256 fingerprint with your administrator. Trust this CA in the VM? [y/N] '
+read -r answer
+case "$answer" in y|Y) ;; *) exit 1 ;; esac
+
+# Pass only the normalized public certificate over stdin.
+podman machine ssh '
+    set -eu
+    tmp=$(mktemp -d)
+    trap "rm -rf \"$tmp\"" EXIT
+    cat > "$tmp/ca.pem"
+    check_registry() {
+        code=$(curl -q -sS --max-time 30 -o /dev/null -w "%{http_code}" \
+            "$@" https://registry-1.docker.io/v2/) || return 1
+        case "$code" in
+            200|401) return 0 ;;
+            *) echo "Unexpected registry HTTP status: $code" >&2; return 1 ;;
+        esac
+    }
+
+    check_registry --cacert "$tmp/ca.pem" || exit 1
+    digest=$(sha256sum "$tmp/ca.pem")
+    target=/etc/pki/ca-trust/source/anchors/podman-${digest%% *}.pem
+    if [ -e "$target" ]; then
+        printf "%s  %s\n" "${digest%% *}" "$target" | sha256sum -c -
+        check_registry
+        echo "Already installed: $target"
+        exit 0
+    fi
+
+    sudo install -m 0644 "$tmp/ca.pem" "$target"
+    if sudo update-ca-trust && check_registry; then
+        echo "Installed and verified: $target"
+    else
+        echo "Verification failed. Removing $target" >&2
+        sudo rm -f "$target"
+        sudo update-ca-trust
+        exit 1
+    fi
+' < "$tmp/ca.pem"
