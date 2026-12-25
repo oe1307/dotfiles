@@ -9,15 +9,53 @@ if ! command -v ollama >/dev/null 2>&1; then
     exit 1
 fi
 
-if ! ollama show "$model" >/dev/null 2>&1; then
-    printf 'Start local Ollama with: OLLAMA_NO_CLOUD=1 ollama serve\n' >&2
-    printf 'Install the model with: ollama pull %s\n' "$model" >&2
-    exit 1
-fi
-
 diff=$(git --no-pager diff --cached --no-color --no-ext-diff --no-textconv --no-relative) || exit 1
 if [ -z "$diff" ]; then
     printf 'No staged changes.\n' >&2
+    exit 1
+fi
+
+# Probe HTTP directly: the macOS CLI can launch the desktop app on its own.
+server_ready() {
+    curl -q -fs --noproxy '*' --max-time 1 "http://$OLLAMA_HOST/api/version" >/dev/null
+}
+
+server_pid=
+server_log=
+cleanup() {
+    trap '' HUP INT TERM
+    if [ -n "$server_pid" ]; then
+        kill "$server_pid" 2>/dev/null || :
+        wait "$server_pid" 2>/dev/null || :
+    fi
+    if [ -n "$server_log" ]; then
+        rm -f "$server_log"
+    fi
+}
+
+if ! server_ready; then
+    trap cleanup EXIT
+    trap 'exit 129' HUP
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    server_log=$(mktemp "${TMPDIR:-/tmp}/gt-ollama.XXXXXXXX") || exit 1
+    OLLAMA_NO_CLOUD=1 ollama serve </dev/null >"$server_log" 2>&1 &
+    server_pid=$!
+
+    attempts=0
+    until server_ready; do
+        if ! kill -0 "$server_pid" 2>/dev/null || [ "$attempts" -ge 50 ]; then
+            printf 'Failed to start local Ollama at %s.\n' "$OLLAMA_HOST" >&2
+            tail -n 10 "$server_log" >&2
+            exit 1
+        fi
+        attempts=$((attempts + 1))
+        sleep 0.2
+    done
+fi
+
+if ! ollama show "$model" >/dev/null; then
+    printf 'If the model is missing, install it with: ollama pull %s\n' "$model" >&2
     exit 1
 fi
 
@@ -34,7 +72,7 @@ Return only the commit message, without Markdown code fences.
 Staged diff:
 PROMPT
         printf '%s\n' "$diff"
-    } | ollama run "$model"
+    } | ollama run --keepalive 0s "$model"
 ) || exit 1
 
 message=$(printf '%s\n' "$message" | git stripspace) || exit 1
