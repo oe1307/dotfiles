@@ -2,11 +2,14 @@
 
 usage() {
     cat <<'USAGE'
-Usage: gi [-R [HOST/]OWNER/REPO] [--issue NUMBER] [--pr NUMBER] [--pr-list]
+Usage: gi [[HOST/]OWNER/REPO] [--issue NUMBER] [--pr NUMBER] [--pr-list] [--json]
 
-  -i, --issue NUMBER  Show issue details and comments (JSON).
-  -p, --pr NUMBER     Show pull request details (JSON) and diff.
-      --pr-list       List up to 1000 pull requests in all states (JSON).
+Example: gi bunag/optcom --issue 13 --pr 3
+
+  -i, --issue NUMBER  Show issue details and comments.
+  -p, --pr NUMBER     Show pull request details and diff.
+      --pr-list       List up to 1000 pull requests in all states.
+      --json          Use the original JSON output for details and lists (PR diff stays text).
   -R, --repo REPO     Override the repository (defaults to GH_REPO or the current repository).
   -h, --help          Show this help.
 
@@ -23,6 +26,19 @@ fail() {
 issue=
 pr=
 pr_list=false
+json=false
+repo=
+
+case "${1:-}" in
+    -*) ;;
+    */*)
+        case "$1" in
+            /*|*/|*//*|*/*/*/*) fail 'expected [HOST/]OWNER/REPO' ;;
+        esac
+        repo=$1
+        shift
+        ;;
+esac
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -42,6 +58,10 @@ while [ "$#" -gt 0 ]; do
             esac
             shift 2
             ;;
+        --json)
+            json=true
+            shift
+            ;;
         --pr-list)
             pr_list=true
             shift
@@ -50,7 +70,8 @@ while [ "$#" -gt 0 ]; do
             case "${2:-}" in
                 ''|-*) fail "$1 requires [HOST/]OWNER/REPO" ;;
             esac
-            export GH_REPO="$2"
+            [ -z "$repo" ] || fail 'repository can only be specified once'
+            repo=$2
             shift 2
             ;;
         -h|--help)
@@ -69,25 +90,59 @@ if ! command -v gh >/dev/null 2>&1; then
     exit 127
 fi
 
+if [ -n "$repo" ]; then
+    export GH_REPO="$repo"
+fi
 export GH_PAGER=cat NO_COLOR=1
 issue_fields=number,title,body,state,author,assignees,labels,comments,createdAt,updatedAt,url
 pr_fields=number,title,body,state,author,assignees,labels,baseRefName,headRefName,createdAt,updatedAt,mergedAt,reviewDecision,url
 
-# Keep standalone issue/list output as JSON; label combined output.
+# Use gh's built-in jq so bodies and comments retain their line breaks.
+view() {
+    if [ "$json" = true ]; then
+        gh "$1" view "$2" --json "$3"
+        return
+    fi
+    gh "$1" view "$2" --json "$3" --jq '
+        def login: "@" + (.author.login // "ghost");
+        def names: if length > 0 then join(", ") else "-" end;
+        "\(.title) [\(.state)]",
+        .url,
+        "\(login)  |  Created: \(.createdAt)  |  Updated: \(.updatedAt)",
+        (if has("headRefName") then
+            "Branches: \(.headRefName) -> \(.baseRefName)",
+            "Review: \(.reviewDecision // "-")",
+            (if .mergedAt then "Merged: \(.mergedAt)" else empty end)
+        else empty end),
+        "Assignees: \([.assignees[].login] | names)",
+        "Labels: \([.labels[].name] | names)",
+        "",
+        (if (.body // "") == "" then "(No description)" else .body end),
+        (if has("comments") then
+            "",
+            "=== Comments (\(.comments | length)) ===",
+            (.comments[] | "", "--- \(login)  |  \(.createdAt) ---", .body)
+        else empty end)'
+}
+
 if [ -n "$issue" ]; then
-    if [ -n "$pr" ] || [ "$pr_list" = true ]; then
+    if [ "$json" = false ] || [ -n "$pr" ] || [ "$pr_list" = true ]; then
         printf '=== Issue #%s ===\n' "$issue"
     fi
-    gh issue view "$issue" --json "$issue_fields" || exit $?
+    view issue "$issue" "$issue_fields" || exit $?
 fi
 
 if [ "$pr_list" = true ]; then
     if [ -n "$issue" ]; then
         printf '\n=== Pull requests ===\n'
-    elif [ -n "$pr" ]; then
+    elif [ "$json" = false ] || [ -n "$pr" ]; then
         printf '=== Pull requests ===\n'
     fi
-    gh pr list --state all --limit 1000 --json "$pr_fields" || exit $?
+    if [ "$json" = true ]; then
+        gh pr list --state all --limit 1000 --json "$pr_fields" || exit $?
+    else
+        gh pr list --state all --limit 1000 || exit $?
+    fi
 fi
 
 if [ -n "$pr" ]; then
@@ -95,7 +150,7 @@ if [ -n "$pr" ]; then
         printf '\n'
     fi
     printf '=== PR #%s ===\n' "$pr"
-    gh pr view "$pr" --json "$pr_fields" || exit $?
+    view pr "$pr" "$pr_fields" || exit $?
     printf '\n=== PR #%s diff ===\n' "$pr"
     gh pr diff "$pr" --color never
 fi
