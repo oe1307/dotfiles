@@ -162,7 +162,7 @@ gt() {
         echo "Generating commit message with local Ollama..." >&2
         message=$(sh "$XDG_CONFIG_HOME/git/ai-commit") || return
         [[ -n "$message" ]] || return 1
-        git commit -e -m "$message" || return
+        git commit -m "$message" || return
     fi
     git pull --rebase && git push
 }
