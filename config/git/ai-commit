@@ -1,7 +1,7 @@
 #!/bin/sh
 
 # Generate a commit message using only a local Ollama model.
-model=qwen2.5-coder:7b
+model="${OLLAMA_COMMIT_MODEL:-qwen2.5-coder:14b}"
 export OLLAMA_HOST=127.0.0.1:11434
 
 if ! command -v ollama >/dev/null 2>&1; then
