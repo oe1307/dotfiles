@@ -100,8 +100,9 @@ networksetup -listnetworkserviceorder | awk '
 done
 [ "$(nvram BootPreference 2>/dev/null)" = "$(printf 'BootPreference\t%%00')" ] || sudo nvram BootPreference=%00
 chmod -R go-w /opt/homebrew/share
-brew autoupdate delete
-brew autoupdate start 12h --upgrade --cleanup --immediate --sudo
+if ! launchctl list com.github.domt4.homebrew-autoupdate >/dev/null 2>&1; then
+    brew autoupdate start 12h --upgrade --cleanup --immediate --sudo
+fi
 box="$HOME/Library/CloudStorage/Box-Box/"
 [ -d "$HOME/Box" ] || [ "$(readlink "$HOME/Box" 2>/dev/null)" = "$box" ] || ln -snvi "$box" "$HOME/Box"
 bin="/opt/zerobrew/bin"
