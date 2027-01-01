@@ -39,7 +39,6 @@ elif [[ -n "$WSL_DISTRO_NAME" ]]; then
     export ZEROBREW_PREFIX="$HOME/.local/share/zerobrew/prefix"
     export SSH_AUTH_SOCK="$HOME/.ssh/bitwarden-ssh-agent.sock"
     export NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
-    export FLATPAK_FORCE_TEXT_AUTH=1
     alias winget="winget.exe"
     sh "$HOME/.ssh/bin/bitwarden-ssh-agent.sh"
     open() {
@@ -60,13 +59,10 @@ elif [[ "$os" == Linux ]]; then
     export ZEROBREW_PREFIX="$HOME/.local/share/zerobrew/prefix"
     export ZSH_PLUGIN="$HOME/.local/share/zerobrew/prefix/share"
     export NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
-    export FLATPAK_FORCE_TEXT_AUTH=1
     bindkey "$terminfo[kcuu1]" history-substring-search-up
     bindkey "$terminfo[kcud1]" history-substring-search-down
     if [[ -S "$HOME/.bitwarden-ssh-agent.sock" ]]; then
         export SSH_AUTH_SOCK="$HOME/.bitwarden-ssh-agent.sock"
-    elif [[ -S "$HOME/.var/app/com.bitwarden.desktop/data/.bitwarden-ssh-agent.sock" ]]; then
-        export SSH_AUTH_SOCK="$HOME/.var/app/com.bitwarden.desktop/data/.bitwarden-ssh-agent.sock"
     elif [[ -S "$HOME/snap/bitwarden/current/.bitwarden-ssh-agent.sock" ]]; then
         export SSH_AUTH_SOCK="$HOME/snap/bitwarden/current/.bitwarden-ssh-agent.sock"
     fi
