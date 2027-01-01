@@ -62,8 +62,6 @@ elif [[ "$os" == Linux ]]; then
     export SSH_AUTH_SOCK="$HOME/.bitwarden-ssh-agent.sock"
     bindkey "$terminfo[kcuu1]" history-substring-search-up
     bindkey "$terminfo[kcud1]" history-substring-search-down
-    fi
-
 fi
 
 # settings

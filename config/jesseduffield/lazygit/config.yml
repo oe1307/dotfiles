@@ -8,7 +8,7 @@ git:
       command: delta --dark --paging=never
 keybinding:
   universal:
-    scrollUpMain: "k"
-    scrollDownMain: "j"
-    prevItem-alt: "<up>"
-    nextItem-alt: "<down>"
+    scrollUpMain: ["k", K, <ctrl+u>]
+    scrollDownMain: ["j", J, <ctrl+d>]
+    prevItem: [<up>, k]
+    nextItem: [<down>, j]
