@@ -1,82 +1,71 @@
 #!/bin/sh
 
-copy_config() (
-    src=$1
-    dst=$2
-
-    if [ ! -e "$src" ] && [ ! -L "$src" ]; then
-        printf 'Missing source: %s\n' "$src" >&2
-        exit 1
-    elif [ -L "$dst" ]; then
-        printf 'Skipping existing symbolic link: %s\n' "$dst" >&2
-    elif [ -L "$src" ]; then
-        printf 'Skipping source symbolic link: %s\n' "$src" >&2
-    elif [ -d "$src" ]; then
-        mkdir -p "$dst" || {
-            printf 'Cannot create directory: %s\n' "$dst" >&2; exit 1
-        }
-        failed=0
-        for entry in "$src"/* "$src"/.[!.]* "$src"/..?*; do
-            [ -e "$entry" ] || [ -L "$entry" ] || continue
-            copy_config "$entry" "$dst/${entry##*/}" || failed=1
-        done
-        exit "$failed"
-    elif [ -e "$dst" ] && [ ! -f "$dst" ]; then
-        printf 'Skipping non-regular destination: %s\n' "$dst" >&2
-    else
-        cp -i "$src" "$dst" || {
-            printf 'Cannot copy: %s -> %s\n' "$src" "$dst" >&2; exit 1
-        }
-    fi
-)
-
-copy_windows_config() (
-    if ! windows_home=$(powershell.exe -NoLogo -NoProfile -NonInteractive -Command '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); [Console]::WriteLine($HOME)'); then
-        printf 'Cannot determine PowerShell HOME\n' >&2
-        exit 1
-    fi
-    windows_home=$(printf '%s' "$windows_home" | tr -d '\r')
-    if [ -z "$windows_home" ] || ! windows_home=$(wslpath -u "$windows_home"); then
-        printf 'Cannot convert PowerShell HOME to a WSL path\n' >&2
-        exit 1
-    fi
-    case "$windows_home" in
-    /*) ;;
-    *)
-        printf 'Invalid PowerShell HOME path: %s\n' "$windows_home" >&2; exit 1
-        ;;
-    esac
-    if [ ! -d "$windows_home" ]; then
-        printf 'PowerShell HOME is not accessible: %s\n' "$windows_home" >&2
-        exit 1
-    fi
-    copy_config "$HOME/dotfiles/config" "$windows_home/.config"
-)
+repo="$HOME/dotfiles"
 
 link_config() {
-    if [ -d "$2" ] && [ ! -L "$2" ]; then
-        printf 'Skipping existing directory: %s\n' "$2" >&2
-    else
-        ln -snvi "$1" "$2"
+    if [ -L "$2" ] && [ "$(readlink "$2")" = "$1" ]; then
+        return 0
     fi
+    if [ -e "$2" ] && [ ! -L "$2" ] && [ ! -f "$2" ]; then
+        printf 'Skipping non-regular destination: %s\n' "$2" >&2
+        return 1
+    fi
+    ln -snvi "$1" "$2"
 }
 
-link_clangd_config() (
-    src="$HOME/.config/clangd/config.yaml"
-    dst="$HOME/Library/Preferences/clangd/config.yaml"
+# Merge existing directories so local files survive migration from copies.
+install_config() (
+    src=$1 dst=$2 mode=$3
+    if [ -L "$src" ] || [ ! -e "$src" ]; then
+        printf 'Missing or unexpected source: %s\n' "$src" >&2
+        exit 1
+    fi
 
-    if [ ! -f "$src" ]; then
-        printf 'Missing clangd configuration: %s\n' "$src" >&2
+    # Keep the config root and Flatpak shim parents as real directories.
+    case "$src" in
+        "$repo/config"|"$repo/config/homebrew"|"$repo/config/homebrew/zerobrew_shims") merge=yes ;;
+        *) merge=no ;;
+    esac
+    if [ "$mode" = link ] && [ "$merge" = no ]; then
+        if [ ! -d "$src" ] || [ ! -d "$dst" ] || [ -L "$dst" ]; then
+            link_config "$src" "$dst"
+            exit $?
+        fi
+    fi
+    if [ -L "$dst" ]; then
+        printf 'Skipping existing symbolic link: %s\n' "$dst" >&2
         exit 1
     fi
-    mkdir -p "${dst%/*}" || exit 1
-    if [ -L "$dst" ] && [ "$(readlink "$dst")" = "$src" ]; then
-        exit 0
-    elif [ -e "$dst" ] || [ -L "$dst" ]; then
-        printf 'Skipping existing clangd configuration: %s\n' "$dst" >&2
-        exit 1
+    if [ ! -d "$src" ]; then
+        [ ! -e "$dst" ] || [ -f "$dst" ] || exit 1
+        cp -i "$src" "$dst"
+        exit $?
     fi
-    ln -snv "$src" "$dst"
+
+    mkdir -p "$dst" || exit 1
+    failed=0
+    for entry in "$src"/* "$src"/.[!.]* "$src"/..?*; do
+        [ -e "$entry" ] || continue
+        install_config "$entry" "$dst/${entry##*/}" "$mode" || failed=1
+    done
+    if [ "$mode" = link ] && [ -x /usr/bin/flatpak ] &&
+        [ "$src" = "$repo/config/homebrew/zerobrew_shims" ]; then
+        link_config "$repo/bin/flatpak" "$dst/flatpak" || failed=1
+    fi
+    exit "$failed"
+)
+
+# Windows applications need native files on the Windows filesystem.
+copy_windows_config() (
+    win_home=$(powershell.exe -NoLogo -NoProfile -NonInteractive -Command '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); [Console]::WriteLine($HOME)') || exit 1
+    win_home=$(printf '%s' "$win_home" | tr -d '\r')
+    [ -n "$win_home" ] || exit 1
+    win_home=$(wslpath -u "$win_home") || exit 1
+    case "$win_home" in
+        /*) [ -d "$win_home" ] || exit 1 ;;
+        *) exit 1 ;;
+    esac
+    install_config "$repo/config" "$win_home/.config" copy
 )
 
 ensure_nvram() (
@@ -92,18 +81,9 @@ ensure_nvram() (
     sudo nvram "$key=$value"
 )
 
-enable_brew_autoupdate() {
-    if ! command -v systemctl >/dev/null 2>&1; then
-        printf 'systemctl not found; skipping Homebrew autoupdate\n' >&2
-        return 1
-    fi
-    systemctl --user daemon-reload &&
-        systemctl --user enable --now brew-autoupdate.timer
-}
-
 enable_podman_agent() (
     label=local.dotfiles.podman
-    src="$HOME/dotfiles/launchd/$label.plist"
+    src="$repo/launchd/$label.plist"
     dst="$HOME/Library/LaunchAgents/$label.plist"
     domain="gui/$(id -u)"
 
@@ -115,7 +95,7 @@ enable_podman_agent() (
     fi
 
     if ! cmp -s "$src" "$dst"; then
-        copy_config "$src" "$dst" && cmp -s "$src" "$dst" || exit 1
+        cp -i "$src" "$dst" && cmp -s "$src" "$dst" || exit 1
         if launchctl print "$domain/$label" >/dev/null 2>&1; then
             launchctl bootout "$domain/$label" || exit 1
         fi
@@ -126,25 +106,13 @@ enable_podman_agent() (
 )
 
 configure_google_dns() (
-    if ! services=$(networksetup -listnetworkserviceorder); then
-        exit 1
-    fi
+    services=$(networksetup -listnetworkserviceorder) || exit 1
 
     targets=$(printf '%s\n' "$services" | awk '
-        /^\([0-9]+\) / {
-            name = $0
-            sub(/^\([0-9]+\) /, "", name)
-            next
-        }
-        /^\(\*\) / {
-            name = ""
-            next
-        }
-        /^\(Hardware Port: / {
-            if (name != "" && $0 ~ /Hardware Port: (Wi-Fi,|[^,]*Ethernet|[^,]*LAN)/)
-                print name
-            name = ""
-        }
+        /^\([0-9]+\) / { sub(/^\([0-9]+\) /, ""); name = $0; next }
+        /^\(\*\) / { name = ""; next }
+        /^\(Hardware Port: (Wi-Fi,|[^,]*Ethernet|[^,]*LAN)/ && name != "" { print name }
+        /^\(Hardware Port: / { name = "" }
     ')
 
     if [ -z "$targets" ]; then
@@ -181,11 +149,8 @@ failures=
 run_step() {
     step_kind=$1
     shift
-    if "$@"; then
-        return 0
-    else
-        step_status=$?
-    fi
+    "$@" && return 0
+    step_status=$?
     failures="${failures}
   $step_kind (exit $step_status): $*"
     case "$step_kind" in
@@ -196,46 +161,42 @@ run_step() {
 }
 
 # dotfiles
-run_step ERROR copy_config "$HOME/dotfiles/shell/zshrc" "$HOME/.zshrc"
-run_step ERROR copy_config "$HOME/dotfiles/shell/bashrc" "$HOME/.bashrc"
-run_step ERROR copy_config "$HOME/dotfiles/shell/profile" "$HOME/.profile"
-run_step ERROR copy_config "$HOME/dotfiles/shell/hushlogin" "$HOME/.hushlogin"
-run_step ERROR copy_config "$HOME/dotfiles/config" "$HOME/.config"
+for name in zshrc bashrc profile hushlogin; do
+    run_step ERROR install_config "$repo/shell/$name" "$HOME/.$name" link
+done
+run_step ERROR install_config "$repo/config" "$HOME/.config" link
 
-# macOS settings
-if os=$(uname); then
-    :
-else
-    printf 'ERROR: Cannot determine operating system\n' >&2
-    exit 1
-fi
+os=$(uname) || exit 1
 if [ "$os" = "Darwin" ]; then
-    run_step WARNING link_clangd_config
+    clangd="$HOME/Library/Preferences/clangd"
+    run_step WARNING mkdir -p "$clangd"
+    run_step WARNING install_config "$repo/config/clangd/config.yaml" "$clangd/config.yaml" link
     run_step WARNING chmod -R go-w /opt/homebrew/share
-    run_step WARNING defaults write com.apple.desktopservices DSDontWriteNetworkStores true
-    run_step WARNING defaults write com.apple.desktopservices DSDontWriteLocalStores true
-    run_step WARNING defaults write com.apple.desktopservices DSDontWriteUSBStores true
-    run_step WARNING defaults write -g com.apple.trackpad.scaling -int 3
-    run_step WARNING defaults write -g com.apple.sound.beep.volume -float 0.0
-    run_step WARNING defaults write com.apple.screencapture location -string "$HOME/Downloads"
-    run_step WARNING defaults write com.apple.screencapture type -string "png"
-    run_step WARNING defaults write NSGlobalDomain AppleShowAllExtensions -bool true
-    run_step WARNING defaults write com.apple.finder ShowPathbar -bool true
-    run_step WARNING defaults write com.apple.finder _FXSortFoldersFirst -bool true
-    run_step WARNING defaults write -g KeyRepeat -int 2
-    run_step WARNING defaults write -g InitialKeyRepeat -int 15
-    run_step WARNING defaults write com.apple.dock tilesize -int 16
-    run_step WARNING defaults write com.apple.dock autohide -bool true
-    run_step WARNING defaults write com.apple.screencapture show-thumbnail -bool false
-    run_step WARNING defaults write com.apple.AppleMultitouchTrackpad FirstClickThreshold -int 0
-    run_step WARNING defaults write com.apple.AppleMultitouchTrackpad SecondClickThreshold -int 0
-    run_step WARNING defaults write com.apple.AppleMultitouchTrackpad Clicking -bool true
-    run_step WARNING defaults write com.apple.driver.AppleBluetoothMultitouch.trackpad Clicking -bool true
+    preference() { run_step WARNING defaults write "$@"; }
+    for storage in Network Local USB; do
+        preference com.apple.desktopservices "DSDontWrite${storage}Stores" true
+    done
+    preference -g com.apple.trackpad.scaling -int 3
+    preference -g com.apple.sound.beep.volume -float 0.0
+    preference com.apple.screencapture location -string "$HOME/Downloads"
+    preference com.apple.screencapture type -string "png"
+    preference NSGlobalDomain AppleShowAllExtensions -bool true
+    preference com.apple.finder ShowPathbar -bool true
+    preference com.apple.finder _FXSortFoldersFirst -bool true
+    preference -g KeyRepeat -int 2
+    preference -g InitialKeyRepeat -int 15
+    preference com.apple.dock tilesize -int 16
+    preference com.apple.dock autohide -bool true
+    preference com.apple.screencapture show-thumbnail -bool false
+    preference com.apple.AppleMultitouchTrackpad FirstClickThreshold -int 0
+    preference com.apple.AppleMultitouchTrackpad SecondClickThreshold -int 0
+    preference com.apple.AppleMultitouchTrackpad Clicking -bool true
+    preference com.apple.driver.AppleBluetoothMultitouch.trackpad Clicking -bool true
     run_step WARNING defaults -currentHost write -g com.apple.mouse.tapBehavior -int 1
-    run_step WARNING defaults write com.microsoft.Powerpoint NSUserKeyEquivalents -dict-add "数式" "^e"
-    run_step WARNING defaults write -g AppleEnableSwipeNavigateWithScrolls -bool false
-    run_step WARNING defaults write com.apple.AppleMultitouchTrackpad ForceSuppressed -bool true
-    run_step WARNING defaults write com.apple.dock orientation -string left
+    preference com.microsoft.Powerpoint NSUserKeyEquivalents -dict-add "数式" "^e"
+    preference -g AppleEnableSwipeNavigateWithScrolls -bool false
+    preference com.apple.AppleMultitouchTrackpad ForceSuppressed -bool true
+    preference com.apple.dock orientation -string left
     run_step WARNING configure_google_dns
     run_step WARNING ensure_nvram BootPreference %00
     run_step WARNING brew autoupdate delete
@@ -248,12 +209,14 @@ elif [ "$os" = "Linux" ]; then
         run_step ERROR copy_windows_config
     fi
     if [ -x /usr/bin/flatpak ]; then
-        run_step ERROR copy_config "$HOME/dotfiles/bin/flatpak" "$HOME/.config/homebrew/zerobrew_shims/flatpak"
-        run_step ERROR "$HOME/dotfiles/bin/flatpak" remote-add --user --if-not-exists \
+        run_step ERROR "$repo/bin/flatpak" remote-add --user --if-not-exists \
             flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-        run_step ERROR "$HOME/dotfiles/bin/flatpak" remote-add --user --if-not-exists \
+        run_step ERROR "$repo/bin/flatpak" remote-add --user --if-not-exists \
             flatpark https://dl.flatpark.org/flatpark.flatpakrepo
     fi
+    enable_brew_autoupdate() {
+        systemctl --user daemon-reload && systemctl --user enable --now brew-autoupdate.timer
+    }
     run_step WARNING enable_brew_autoupdate
     run_step WARNING link_config "$HOME/.local/share/zerobrew/prefix/bin/podman" "$HOME/.local/share/zerobrew/prefix/bin/docker"
 fi
@@ -262,7 +225,4 @@ if [ "$required_failures" -ne 0 ] || [ "$optional_failures" -ne 0 ]; then
     printf 'Setup summary: %s required failure(s), %s optional failure(s)\n%s\n' \
         "$required_failures" "$optional_failures" "$failures" >&2
 fi
-if [ "$required_failures" -ne 0 ]; then
-    exit 1
-fi
-exit 0
+[ "$required_failures" -eq 0 ]
