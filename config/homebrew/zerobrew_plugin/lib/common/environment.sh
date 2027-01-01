@@ -1,5 +1,7 @@
 # Shared POSIX shell environment. Do not change the caller's working directory.
-zb_die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+zb_die() {
+    printf 'error: %s\n' "$*" >&2; exit 1
+}
 zb_native() (
     if [ -n "${ZB_PLUGIN_PREFIX_OVERRIDE-}" ]; then
         set -- --prefix "$ZB_PLUGIN_PREFIX_OVERRIDE" "$@"
@@ -15,8 +17,8 @@ zb_init() {
     zb_os=$(uname -s)
     zb_arch=$(uname -m)
     case "$zb_os:$zb_arch" in
-        Darwin:arm64|Darwin:x86_64|Linux:aarch64|Linux:arm64|Linux:x86_64) ;;
-        *) zb_die "unsupported platform: $zb_os/$zb_arch" ;;
+    Darwin:arm64 | Darwin:x86_64 | Linux:aarch64 | Linux:arm64 | Linux:x86_64) ;;
+    *) zb_die "unsupported platform: $zb_os/$zb_arch" ;;
     esac
     if [ -n "${ZB_PLUGIN_ROOT_OVERRIDE-}" ]; then
         zb_root=$ZB_PLUGIN_ROOT_OVERRIDE

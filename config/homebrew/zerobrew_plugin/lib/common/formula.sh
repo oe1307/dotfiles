@@ -3,15 +3,22 @@
 # Homebrew uses_from_macos contexts can be strings or nonempty arrays.
 # Only runtime contexts contribute edges; reject unknown context types/values.
 zb_formula_snapshot() (
-    installed=$1; output=$2
+    installed=$1
+    output=$2
     zb_schema "$zb_cache" 2 || exit 1
     names=$(awk -F '\t' 'BEGIN { sep=""; q=sprintf("%c",39) } $1 !~ /[:\/]/ { printf "%s%s%s%s",sep,q,$1,q; sep="," } END { if(sep=="") printf "NULL" }' "$installed")
     deps="json_extract(body,'$.dependencies')"
     uses="'[]'"
     if [ "$zb_os" = Linux ]; then
         case "$zb_arch" in
-            aarch64|arm64) v1=arm64_linux; v2=aarch64_linux ;;
-            x86_64) v1=x86_64_linux; v2=x86_64_linux ;;
+        aarch64 | arm64)
+            v1=arm64_linux
+            v2=aarch64_linux
+            ;;
+        x86_64)
+            v1=x86_64_linux
+            v2=x86_64_linux
+            ;;
         esac
         deps="CASE WHEN json_type(body,'$.variations.$v1.dependencies')='array' THEN json_extract(body,'$.variations.$v1.dependencies') WHEN json_type(body,'$.variations.$v2.dependencies')='array' THEN json_extract(body,'$.variations.$v2.dependencies') ELSE $deps END"
         uses="CASE WHEN json_type(body,'$.variations.$v1.uses_from_macos')='array' THEN json_extract(body,'$.variations.$v1.uses_from_macos') WHEN json_type(body,'$.variations.$v2.uses_from_macos')='array' THEN json_extract(body,'$.variations.$v2.uses_from_macos') ELSE COALESCE(json_extract(body,'$.uses_from_macos'),'[]') END"

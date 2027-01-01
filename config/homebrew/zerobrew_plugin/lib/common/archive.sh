@@ -16,12 +16,12 @@ zb_save_snapshots() (
     tries=0
     until mkdir "$lock" 2>/dev/null; do
         [ -d "$lock" ] && [ ! -L "$lock" ] || exit 1
-        tries=$((tries+1))
+        tries=$((tries + 1))
         [ "$tries" -lt 10 ] || exit 1
         sleep 1
     done
     locked=1
-    for file do
+    for file; do
         target=$zb_archive/${file##*/}
         candidate=$staging/${file##*/}
         cp "$file" "$candidate" || exit 1
@@ -34,9 +34,9 @@ zb_save_snapshots() (
             ZB_SNAPSHOT_KEY="${file##*/}" \
             awk -v snapshot_mode=publish -f "$zb_common/snapshot.awk") || exit 1
         case "$decision" in
-            keep) continue ;; # A valid snapshot wins, even if staged edges differ.
-            publish) ;;
-            *) exit 1 ;;
+        keep) continue ;; # A valid snapshot wins, even if staged edges differ.
+        publish) ;;
+        *) exit 1 ;;
         esac
         if [ -n "$existing" ]; then
             mv -f "$candidate" "$target" || exit 1

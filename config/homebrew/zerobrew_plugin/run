@@ -4,12 +4,15 @@ set -eu
 native=${ZB_PLUGIN_ZB:-zb}
 [ "${ZB_PLUGIN_DISABLE:-0}" != 1 ] || exec "$native" "$@"
 plugin_dir=${ZB_PLUGIN_DIR:-"$(CDPATH='' cd "$(dirname "$0")/lib" && pwd -P)"}
-case "$plugin_dir" in /*) ;; *) printf '%s\n' 'error: ZB_PLUGIN_DIR must be an absolute path' >&2; exit 2 ;; esac
+case "$plugin_dir" in /*) ;; *)
+    printf '%s\n' 'error: ZB_PLUGIN_DIR must be an absolute path' >&2; exit 2
+    ;;
+esac
 export ZB_PLUGIN_DIR="$plugin_dir" ZB_PLUGIN_ZB="$native"
 unset ZB_PLUGIN_ROOT_OVERRIDE ZB_PLUGIN_PREFIX_OVERRIDE
 
 valid_word() {
-    case "$1" in ''|[!a-z0-9]*|*[!a-z0-9-]*) return 1 ;; esac
+    case "$1" in '' | [!a-z0-9]* | *[!a-z0-9-]*) return 1 ;; esac
 }
 plugin_exists() { [ -f "$plugin_dir/$1" ] && [ -x "$plugin_dir/$1" ]; }
 # Function arguments are a private copy. Native fallback keeps the original argv.
@@ -17,14 +20,21 @@ dispatch() {
     root= prefix=
     while [ "$#" -gt 0 ]; do
         case "$1" in
-            --root|--prefix)
-                [ "$#" -ge 2 ] && [ -n "$2" ] || return 1
-                case "$2" in -*) return 1 ;; esac
-                case "$1" in --root) root=$2 ;; *) prefix=$2 ;; esac
-                shift 2 ;;
-            --root=*) root=${1#*=}; [ -n "$root" ] || return 1; shift ;;
-            --prefix=*) prefix=${1#*=}; [ -n "$prefix" ] || return 1; shift ;;
-            *) break ;;
+        --root | --prefix)
+            [ "$#" -ge 2 ] && [ -n "$2" ] || return 1
+            case "$2" in -*) return 1 ;; esac
+            case "$1" in --root) root=$2 ;; *) prefix=$2 ;; esac
+            shift 2
+            ;;
+        --root=*)
+            root=${1#*=}
+            [ -n "$root" ] || return 1; shift
+            ;;
+        --prefix=*)
+            prefix=${1#*=}
+            [ -n "$prefix" ] || return 1; shift
+            ;;
+        *) break ;;
         esac
     done
     [ "$#" -gt 0 ] || return 1
@@ -38,20 +48,25 @@ dispatch() {
     fi
     valid_word "$1" || return 1
     case "$1" in
-        # Native top-level commands must not be shadowed by plugin arguments.
-        install|install-alias|uninstall|migrate|list|info|doctor|gc|reset|init|completion|man|run|update|outdated|upgrade|postinstall|help) return 1 ;;
-        bundle)
-            [ "$#" -ge 2 ] || return 1
-            case "$2" in install|dump|help) return 1 ;; esac
-            valid_word "$2" || return 1
-            plugin=zb-$1-$2; plugin_exists "$plugin" || return 1; shift 2 ;;
-        *)
-            plugin=zb-$1
-            if plugin_exists "$plugin"; then shift
-            elif [ "$#" -ge 2 ] && valid_word "$2" && plugin_exists "zb-$1-$2"; then
-                plugin=zb-$1-$2; shift 2
-            else return 1
-            fi ;;
+    # Native top-level commands must not be shadowed by plugin arguments.
+    install | install-alias | uninstall | migrate | list | info | doctor | gc | reset | init | completion | man | run | update | outdated | upgrade | postinstall | help) return 1 ;;
+    bundle)
+        [ "$#" -ge 2 ] || return 1
+        case "$2" in install | dump | help) return 1 ;; esac
+        valid_word "$2" || return 1
+        plugin=zb-$1-$2
+        plugin_exists "$plugin" || return 1; shift 2
+        ;;
+    *)
+        plugin=zb-$1
+        if plugin_exists "$plugin"; then
+            shift
+        elif [ "$#" -ge 2 ] && valid_word "$2" && plugin_exists "zb-$1-$2"; then
+            plugin=zb-$1-$2; shift 2
+        else
+            return 1
+        fi
+        ;;
     esac
     export ZB_PLUGIN_ROOT_OVERRIDE="$root" ZB_PLUGIN_PREFIX_OVERRIDE="$prefix"
     exec "$plugin_dir/$plugin" "$@"
@@ -62,20 +77,27 @@ snapshot_args() {
     root= prefix=
     while [ "$#" -gt 0 ]; do
         case "$1" in
-            --root|--prefix|--concurrency)
-                [ "$#" -ge 2 ] && [ -n "$2" ] || return 1
-                case "$2" in -*) return 1 ;; esac
-                case "$1" in --root) root=$2 ;; --prefix) prefix=$2 ;; esac
-                shift 2 ;;
-            --root=*) root=${1#*=}; [ -n "$root" ] || return 1; shift ;;
-            --prefix=*) prefix=${1#*=}; [ -n "$prefix" ] || return 1; shift ;;
-            --concurrency=*|--auto-init|--verbose|--quiet|-v|-vv|-vvv|-q) shift ;;
-            *) break ;;
+        --root | --prefix | --concurrency)
+            [ "$#" -ge 2 ] && [ -n "$2" ] || return 1
+            case "$2" in -*) return 1 ;; esac
+            case "$1" in --root) root=$2 ;; --prefix) prefix=$2 ;; esac
+            shift 2
+            ;;
+        --root=*)
+            root=${1#*=}
+            [ -n "$root" ] || return 1; shift
+            ;;
+        --prefix=*)
+            prefix=${1#*=}
+            [ -n "$prefix" ] || return 1; shift
+            ;;
+        --concurrency=* | --auto-init | --verbose | --quiet | -v | -vv | -vvv | -q) shift ;;
+        *) break ;;
         esac
     done
     case "${1-}" in
-        install|upgrade|update|migrate|outdated|info|doctor|postinstall|run|bundle) ;;
-        *) return 1 ;;
+    install | upgrade | update | migrate | outdated | info | doctor | postinstall | run | bundle) ;;
+    *) return 1 ;;
     esac
     export ZB_PLUGIN_ROOT_OVERRIDE="$root" ZB_PLUGIN_PREFIX_OVERRIDE="$prefix"
 }

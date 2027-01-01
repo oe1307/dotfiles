@@ -25,17 +25,39 @@ manifest=Brewfile
 force=0 dry=0 explain=0
 while [ "$#" -gt 0 ]; do
     case "$1" in
-        -f|--file) [ "$#" -ge 2 ] || zb_die "$1 requires a file"; manifest=$2; shift 2 ;;
-        --file=*) manifest=${1#*=}; shift ;;
-        -f=*) manifest=${1#-f=}; shift ;;
-        -f?*) manifest=${1#-f}; shift ;;
-        -n|--dry-run) dry=1; shift ;;
-        --force) force=1; shift ;;
-        --explain) explain=1; shift ;;
-        --all-deps-listed) printf '%s\n' 'warning: --all-deps-listed is obsolete; verification cannot be bypassed' >&2; shift ;;
-        -h|--help) usage; exit 0 ;;
-        --) shift; [ "$#" -eq 0 ] || zb_die "unexpected argument after --: $1"; break ;;
-        *) zb_die "unknown argument: $1" ;;
+    -f | --file)
+        [ "$#" -ge 2 ] || zb_die "$1 requires a file"
+        manifest=$2; shift 2
+        ;;
+    --file=*)
+        manifest=${1#*=}; shift
+        ;;
+    -f=*)
+        manifest=${1#-f=}; shift
+        ;;
+    -f?*)
+        manifest=${1#-f}; shift
+        ;;
+    -n | --dry-run)
+        dry=1; shift
+        ;;
+    --force)
+        force=1; shift
+        ;;
+    --explain)
+        explain=1; shift
+        ;;
+    --all-deps-listed)
+        printf '%s\n' 'warning: --all-deps-listed is obsolete; verification cannot be bypassed' >&2; shift
+        ;;
+    -h | --help)
+        usage; exit 0
+        ;;
+    --)
+        shift
+        [ "$#" -eq 0 ] || zb_die "unexpected argument after --: $1"; break
+        ;;
+    *) zb_die "unknown argument: $1" ;;
     esac
 done
 [ -n "$manifest" ] || zb_die 'empty file path'

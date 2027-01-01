@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Check Linux bottle relocation without executing installed binaries."""
+
 import argparse
-from collections import Counter
 import os
-from pathlib import Path
 import re
 import shutil
 import sqlite3
@@ -11,7 +10,8 @@ import stat
 import subprocess
 import sys
 import tempfile
-
+from collections import Counter
+from pathlib import Path
 
 BREW = "/home/linuxbrew/.linuxbrew"
 TAG = re.compile(r"\((NEEDED|RPATH|RUNPATH)\).*?\[(.*)\]\s*$")
@@ -31,12 +31,19 @@ def paths():
     home = Path.home()
     root = os.environ.get("ZB_PLUGIN_ROOT_OVERRIDE") or os.environ.get("ZEROBREW_ROOT")
     if root is None:
-        root = "/opt/zerobrew" if Path("/opt/zerobrew").exists() else str(
-            Path(os.environ.get("XDG_DATA_HOME", str(home / ".local/share"))) / "zerobrew"
+        root = (
+            "/opt/zerobrew"
+            if Path("/opt/zerobrew").exists()
+            else str(
+                Path(os.environ.get("XDG_DATA_HOME", str(home / ".local/share")))
+                / "zerobrew"
+            )
         )
     if not root:
         raise ValueError("empty ZeroBrew root")
-    prefix = os.environ.get("ZB_PLUGIN_PREFIX_OVERRIDE") or os.environ.get("ZEROBREW_PREFIX")
+    prefix = os.environ.get("ZB_PLUGIN_PREFIX_OVERRIDE") or os.environ.get(
+        "ZEROBREW_PREFIX"
+    )
     if prefix is None:
         prefix = str(Path(root) / "prefix")
     if not prefix:
@@ -48,8 +55,12 @@ def installed(root, names):
     db = root / "db/zb.sqlite3"
     with sqlite3.connect(db.as_uri() + "?mode=ro", uri=True) as conn:
         if conn.execute("PRAGMA user_version").fetchone()[0] != 1:
-            raise ValueError("unsupported ZeroBrew install database schema (expected 1)")
-        rows = conn.execute("SELECT name, version FROM installed_kegs ORDER BY name").fetchall()
+            raise ValueError(
+                "unsupported ZeroBrew install database schema (expected 1)"
+            )
+        rows = conn.execute(
+            "SELECT name, version FROM installed_kegs ORDER BY name"
+        ).fetchall()
     formulas = []
     for name, version in rows:
         if not isinstance(name, str) or not isinstance(version, str):
@@ -59,7 +70,12 @@ def installed(root, names):
         parts = name.split("/")
         if len(parts) not in (1, 3) or not all(ATOM.fullmatch(p) for p in parts):
             raise ValueError("invalid installed formula name: " + repr(name))
-        if not version or version in (".", "..") or "/" in version or any(ord(c) < 32 or ord(c) == 127 for c in version):
+        if (
+            not version
+            or version in (".", "..")
+            or "/" in version
+            or any(ord(c) < 32 or ord(c) == 127 for c in version)
+        ):
             raise ValueError("invalid installed formula version: " + repr(version))
         formulas.append((name, parts[-1], version))
     if not names:
@@ -82,13 +98,21 @@ def loadable_elf(path):
         return False
     if len(header) < 18 or header[5] not in (1, 2):
         raise ValueError("invalid ELF header")
-    return int.from_bytes(header[16:18], "little" if header[5] == 1 else "big") in (2, 3)
+    return int.from_bytes(header[16:18], "little" if header[5] == 1 else "big") in (
+        2,
+        3,
+    )
 
 
 def dynamic(path, readelf):
-    result = subprocess.run([readelf, "-W", "-d", "-l", str(path)], check=True,
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                            encoding="utf-8", errors="surrogateescape")
+    result = subprocess.run(
+        [readelf, "-W", "-d", "-l", str(path)],
+        check=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        encoding="utf-8",
+        errors="surrogateescape",
+    )
     if result.stderr.strip():
         raise ValueError("readelf: " + result.stderr.strip())
     entries = []
@@ -110,11 +134,14 @@ def stale(value, prefix):
 
 
 def replacement(value, prefix, cellar):
-    for old, new in ((BREW, prefix), ("@@HOMEBREW_PREFIX@@", prefix),
-                     ("@@HOMEBREW_CELLAR@@", prefix / "Cellar")):
+    for old, new in (
+        (BREW, prefix),
+        ("@@HOMEBREW_PREFIX@@", prefix),
+        ("@@HOMEBREW_CELLAR@@", prefix / "Cellar"),
+    ):
         if not value.startswith(old + "/"):
             continue
-        suffix = value[len(old) + 1:]
+        suffix = value[len(old) + 1 :]
         if ".." in suffix.split("/") or "@@HOMEBREW_" in suffix:
             return None
         target = new / suffix
@@ -130,7 +157,11 @@ def problems(entries, prefix):
         for path in value.split(":") if kind in ("RPATH", "RUNPATH") else (value,):
             if stale(path, prefix):
                 yield kind, path, "unrelocated Homebrew path"
-            elif kind in ("NEEDED", "INTERP") and path.startswith("/") and not Path(path).is_file():
+            elif (
+                kind in ("NEEDED", "INTERP")
+                and path.startswith("/")
+                and not Path(path).is_file()
+            ):
                 yield kind, path, "missing absolute path"
 
 
@@ -143,9 +174,12 @@ def repair(path, entries, changes, readelf, prefix):
     if not patchelf:
         raise ValueError("patchelf is required for repair (zb install patchelf)")
     original = path.lstat()
-    if (not stat.S_ISREG(original.st_mode) or original.st_uid != os.geteuid()
-            or original.st_mode & (stat.S_ISUID | stat.S_ISGID)
-            or "security.capability" in os.listxattr(path)):
+    if (
+        not stat.S_ISREG(original.st_mode)
+        or original.st_uid != os.geteuid()
+        or original.st_mode & (stat.S_ISUID | stat.S_ISGID)
+        or "security.capability" in os.listxattr(path)
+    ):
         raise ValueError("refusing to modify a symlink, privileged or non-owned file")
     fd, name = tempfile.mkstemp(prefix=".zb-linkage-", dir=path.parent)
     os.close(fd)
@@ -157,8 +191,10 @@ def repair(path, entries, changes, readelf, prefix):
         for old, new in changes.items():
             args.extend(("--replace-needed", old, new))
         subprocess.run(args + [str(tmp)], check=True)
-        expected = Counter((kind, changes.get(value, value) if kind == "NEEDED" else value)
-                           for kind, value in entries)
+        expected = Counter(
+            (kind, changes.get(value, value) if kind == "NEEDED" else value)
+            for kind, value in entries
+        )
         actual = dynamic(tmp, readelf)
         if Counter(actual) != expected:
             raise ValueError("patched ELF did not match the expected dynamic entries")
@@ -166,7 +202,9 @@ def repair(path, entries, changes, readelf, prefix):
             os.chown(tmp, -1, original.st_gid)
         tmp.chmod(stat.S_IMODE(original.st_mode))
         if identity(path.lstat()) != identity(original):
-            raise ValueError("file changed during repair; retry when no install is running")
+            raise ValueError(
+                "file changed during repair; retry when no install is running"
+            )
         # Replace a private copy, never mutate a store hardlink in place.
         os.replace(tmp, path)
         return actual
@@ -178,14 +216,25 @@ def repair(path, entries, changes, readelf, prefix):
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="zb linkage", description=(
-        "Check installed Linux ELFs for stale Homebrew paths and missing absolute dependencies. "
-        "Does not resolve bare SONAMEs or execute binaries."), epilog=(
-        "Exit status: 0 clean, 1 unresolved issues, 2 incomplete scan/error. "
-        "Do not run --repair concurrently with package operations."))
-    parser.add_argument("--repair", action="store_true", help=(
-        "replace stale DT_NEEDED paths only when the target exists in the active Cellar; "
-        "requires patchelf, never uses sudo"))
+    parser = argparse.ArgumentParser(
+        prog="zb linkage",
+        description=(
+            "Check installed Linux ELFs for stale Homebrew paths and missing absolute dependencies. "
+            "Does not resolve bare SONAMEs or execute binaries."
+        ),
+        epilog=(
+            "Exit status: 0 clean, 1 unresolved issues, 2 incomplete scan/error. "
+            "Do not run --repair concurrently with package operations."
+        ),
+    )
+    parser.add_argument(
+        "--repair",
+        action="store_true",
+        help=(
+            "replace stale DT_NEEDED paths only when the target exists in the active Cellar; "
+            "requires patchelf, never uses sudo"
+        ),
+    )
     parser.add_argument("formulas", nargs="*", metavar="FORMULA")
     args = parser.parse_args()
     if sys.platform != "linux":
@@ -193,7 +242,9 @@ def main():
     os.environ["LC_ALL"] = "C"
     readelf = shutil.which("readelf")
     if not readelf:
-        parser.error("readelf is required (install binutils using the OS package manager)")
+        parser.error(
+            "readelf is required (install binutils using the OS package manager)"
+        )
     root, prefix = paths()
     formulas = installed(root, args.formulas)
     cellar = (prefix / "Cellar").resolve(strict=True)
@@ -234,10 +285,17 @@ def main():
                     for kind, value, reason in problems(entries, prefix):
                         print(f"{name}: {path}: {kind} {value} ({reason})")
                         remaining += 1
-                except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
+                except (
+                    OSError,
+                    ValueError,
+                    RuntimeError,
+                    subprocess.CalledProcessError,
+                ) as exc:
                     scan_error(f"{name}: {path}: {exc}")
-    print(f"Scanned {scanned} ELF files in {len(formulas)} formula(s); "
-          f"repaired {fixed} reference(s), {remaining} unresolved issue(s), {errors} error(s).")
+    print(
+        f"Scanned {scanned} ELF files in {len(formulas)} formula(s); "
+        f"repaired {fixed} reference(s), {remaining} unresolved issue(s), {errors} error(s)."
+    )
     return 2 if errors else 1 if remaining else 0
 
 

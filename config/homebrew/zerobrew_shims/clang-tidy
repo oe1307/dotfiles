@@ -2,9 +2,11 @@
 set -eu
 
 case "$(uname -s)" in
-    Darwin) default_prefix=/opt/zerobrew ;;
-    Linux) default_prefix="$HOME/.local/share/zerobrew/prefix" ;;
-    *) printf '%s\n' 'clang-tidy: unsupported operating system' >&2; exit 1 ;;
+Darwin) default_prefix=/opt/zerobrew ;;
+Linux) default_prefix="$HOME/.local/share/zerobrew/prefix" ;;
+*)
+    printf '%s\n' 'clang-tidy: unsupported operating system' >&2; exit 1
+    ;;
 esac
 
 prefix=${ZEROBREW_PREFIX:-$default_prefix}

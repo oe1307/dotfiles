@@ -4,15 +4,24 @@ zb_query() {
     direct=0 tree=0
     while [ "$#" -gt 0 ]; do
         case "$1" in
-            --direct) direct=1; shift ;;
-            --tree) [ "$direction" = forward ] || zb_die '--tree is only supported for deps'; tree=1; shift ;;
-            -h|--help)
-                if [ "$direction" = forward ]; then printf '%s\n' 'Usage: zb deps [--direct | --tree] FORMULA...' ;
-                else printf '%s\n' 'Usage: zb uses [--direct] FORMULA...' ; fi
-                printf '%s\n' 'Read the installed runtime graph from cached metadata; unverified results exit 2.'; return 0 ;;
-            --) shift; break ;;
-            -*) zb_die "unknown option: $1" ;;
-            *) break ;;
+        --direct)
+            direct=1; shift
+            ;;
+        --tree)
+            [ "$direction" = forward ] || zb_die '--tree is only supported for deps'
+            tree=1; shift
+            ;;
+        -h | --help)
+            if [ "$direction" = forward ]; then
+                printf '%s\n' 'Usage: zb deps [--direct | --tree] FORMULA...'
+            else printf '%s\n' 'Usage: zb uses [--direct] FORMULA...'; fi
+            printf '%s\n' 'Read the installed runtime graph from cached metadata; unverified results exit 2.'; return 0
+            ;;
+        --)
+            shift; break
+            ;;
+        -*) zb_die "unknown option: $1" ;;
+        *) break ;;
         esac
     done
     [ "$#" -gt 0 ] || zb_die 'specify at least one installed package'
@@ -20,7 +29,7 @@ zb_query() {
     zb_init
     : >"$zb_tmp/input"
     for name; do
-        case "$name" in ''|[!A-Za-z0-9]*|*[!A-Za-z0-9_.+@:/-]*) zb_die "invalid package name: $name" ;; esac
+        case "$name" in '' | [!A-Za-z0-9]* | *[!A-Za-z0-9_.+@:/-]*) zb_die "invalid package name: $name" ;; esac
         printf 'brew "%s"\n' "$name" >>"$zb_tmp/input"
     done
     zb_parse_manifest "$zb_tmp/input" "$zb_tmp/requested" 0

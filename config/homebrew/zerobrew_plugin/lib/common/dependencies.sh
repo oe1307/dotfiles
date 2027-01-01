@@ -17,9 +17,12 @@ zb_collect() (
 # Resolve names with exact installed names taking precedence, as in v2.
 # Missing roots are kept in the query so check/cleanup can report them.
 zb_resolve() (
-    dir=$1; requested=$2; dest=$3
+    dir=$1
+    requested=$2
+    dest=$3
     mkdir -p "$dest" || exit 1
-    : >"$dest/aliases"; : >"$dest/missing"
+    : >"$dest/aliases"
+    : >"$dest/missing"
     awk -F '\t' -v out="$dest" '
         FILENAME==ARGV[1] { installed[$1]=1; next }
         FILENAME==ARGV[2] { names[$1]=$2; next }
@@ -33,7 +36,11 @@ zb_resolve() (
 )
 # Breadth-first closure. The first predecessor explains each retained node.
 zb_walk() (
-    dir=$1; roots=$2; direction=$3; direct=$4; output=$5
+    dir=$1
+    roots=$2
+    direction=$3
+    direct=$4
+    output=$5
     awk -F '\t' -v reverse="$direction" -v direct="$direct" '
         FILENAME==ARGV[1] { a=$1; b=$2; if(reverse=="reverse") { a=$2; b=$1 }; adj[a,++count[a]]=b; next }
         { if(!seen[$0]++) { queue[++tail]=$0; root[$0]=1 } }
@@ -51,7 +58,9 @@ zb_walk() (
     rm -f "$output.raw"
 )
 zb_bundle_plan() (
-    dir=$1; requested=$2; plan=$3
+    dir=$1
+    requested=$2
+    plan=$3
     zb_resolve "$dir" "$requested" "$plan" || exit 1
     zb_walk "$dir" "$plan/roots" forward 0 "$plan/required" || exit 1
     cut -f1 "$plan/required" >"$plan/required-names" || exit 1
@@ -71,7 +80,8 @@ zb_section() {
 }
 # Topological removal order: dependents before their dependencies. Refuse cycles.
 zb_removal_order() (
-    dir=$1; candidates=$2
+    dir=$1
+    candidates=$2
     awk -F '\t' '
         FILENAME==ARGV[1] { candidate[$0]=1; nodes[++n]=$0; next }
         ($1 in candidate) && ($2 in candidate) { adj[$1,++count[$1]]=$2; indegree[$2]++ }
