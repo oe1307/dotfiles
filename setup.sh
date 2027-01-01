@@ -5,9 +5,9 @@ ln -snvf "$HOME/dotfiles/shell/zshrc" "$HOME/.zshrc"
 ln -snvf "$HOME/dotfiles/shell/bashrc" "$HOME/.bashrc"
 ln -snvf "$HOME/dotfiles/shell/profile" "$HOME/.profile"
 ln -snvf "$HOME/dotfiles/shell/hushlogin" "$HOME/.hushlogin"
-mkdir -p "$config"
-for file in "$repo"/config/*; do
-    dst="$config/${file##*/}"
+mkdir -p "$HOME/.config"
+for file in "$HOME/dotfiles"/config/*; do
+    dst="$HOME/.config/${file##*/}"
     if [ -d "$dst" ] && [ ! -L "$dst" ]; then
         [ ! -e "$dst.bak" ] && [ ! -L "$dst.bak" ] || continue
         mv "$dst" "$dst.bak" || exit 1
@@ -87,5 +87,5 @@ elif [ -n "${WSL_DISTRO_NAME:-}" ]; then
     home=$(powershell.exe -NoProfile -Command '$HOME' | tr -d '\r')
     win=$(wslpath -u "${home:?}")
     mkdir -p "$win/.config"
-    cp -Rf "$repo/config/." "$win/.config/"
+    cp -Rf "$HOME/dotfiles/config/." "$win/.config/"
 fi
