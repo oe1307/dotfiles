@@ -1,37 +1,50 @@
 #!/bin/sh
 set -e
-repo="$HOME/dotfiles" config="$HOME/.config"
+repo="$HOME/dotfiles"
+config="$HOME/.config"
+local_config="$HOME/.local/share/dotfiles/config"
 
-link_config() {
-    [ -L "$2" ] && [ "$(readlink "$2")" = "$1" ] && return 0
-    [ -L "$2" ] || [ ! -e "$2" ] || [ -f "$2" ] || { echo "Cannot replace $2" >&2; return 1; }
-    ln -snvi "$1" "$2"
-}
-# Merge existing directories; keep real parents for the Flatpak shim.
+# Only the managed files point into the repository. New files stay local.
 install_tree() (
-    [ -d "$1" ] && [ ! -L "$2" ] || { echo "Invalid config path: $1 or $2" >&2; exit 1; }
+    [ ! -L "$2" ] || { echo "Unexpected symlink: $2" >&2; exit 1; }
     mkdir -p "$2"
     for src in "$1"/* "$1"/.[!.]* "$1"/..?*; do
         [ -e "$src" ] && [ ! -L "$src" ] || continue
         dst="$2/${src##*/}"
         if [ "$3" = copy ] && [ -L "$dst" ]; then continue; fi
-        if [ "$dst" = "$config/homebrew" ] || [ "$dst" = "$config/homebrew/zerobrew_shims" ]; then
+        if [ "$2" = "$config" ] && [ -d "$src" ]; then
+            app="$local_config/${src##*/}"
+            if [ -d "$dst" ] && [ ! -L "$dst" ]; then
+                [ ! -e "$app" ] && [ ! -L "$app" ] || { echo "Both exist: $dst and $app" >&2; exit 1; }
+                mv "$dst" "$app"
+                ln -snvi "$app" "$dst" || { mv "$app" "$dst"; exit 1; }
+            fi
+            install_tree "$src" "$app" link
+            [ "$(readlink "$dst" 2>/dev/null)" = "$app" ] || ln -snvi "$app" "$dst"
+        elif [ -d "$src" ]; then
             if [ -L "$dst" ] && [ "$(readlink "$dst")" = "$src" ]; then unlink "$dst"; fi
             install_tree "$src" "$dst" "$3"
-        elif [ -d "$src" ] && [ ! -L "$dst" ] && { [ "$3" = copy ] || [ -d "$dst" ]; }; then
-            install_tree "$src" "$dst" "$3"
-        elif [ "$3" = link ]; then
-            link_config "$src" "$dst"
-        else
+        elif [ "$3" = copy ]; then
             [ ! -e "$dst" ] || [ -f "$dst" ] || exit 1
             cp -i "$src" "$dst"
+        elif [ "$(readlink "$dst" 2>/dev/null)" != "$src" ]; then
+            [ ! -d "$dst" ] || exit 1
+            ln -snvi "$src" "$dst"
         fi
     done
 )
+
 for name in zshrc bashrc profile hushlogin; do
-    [ -f "$repo/shell/$name" ] || { echo "Missing: $name" >&2; exit 1; }
-    link_config "$repo/shell/$name" "$HOME/.$name"
+    src="$repo/shell/$name" dst="$HOME/.$name"
+    [ -f "$src" ] && [ ! -d "$dst" ] || { echo "Invalid path: $name" >&2; exit 1; }
+    [ "$(readlink "$dst" 2>/dev/null)" = "$src" ] || ln -snvi "$src" "$dst"
 done
+
+[ -d "$repo/config" ] && [ ! -L "$local_config" ] || exit 1
+mkdir -p "$local_config"
+case "$(cd "$local_config" && pwd -P)/" in
+    "$(cd "$repo" && pwd -P)"/*) echo "Local config must be outside $repo" >&2; exit 1 ;;
+esac
 install_tree "$repo/config" "$config" link
 
 os=$(uname)
@@ -44,15 +57,10 @@ if [ "$os" = Linux ]; then
         case "$win" in /*) [ -d "$win" ] || exit 1 ;; *) exit 1 ;; esac
         install_tree "$repo/config" "$win/.config" copy
     fi
-    if [ -x /usr/bin/flatpak ]; then
-        link_config "$repo/bin/flatpak" "$config/homebrew/zerobrew_shims/flatpak"
-        "$repo/bin/flatpak" remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-        "$repo/bin/flatpak" remote-add --user --if-not-exists flatpark https://dl.flatpark.org/flatpark.flatpakrepo
-    fi
     set +e
     systemctl --user daemon-reload && systemctl --user enable --now brew-autoupdate.timer
     bin="$HOME/.local/share/zerobrew/prefix/bin"
-    link_config "$bin/podman" "$bin/docker"
+    [ -d "$bin/docker" ] || [ "$(readlink "$bin/docker" 2>/dev/null)" = "$bin/podman" ] || ln -snvi "$bin/podman" "$bin/docker"
 fi
 
 [ "$os" = Darwin ] || exit 0
@@ -94,8 +102,10 @@ done
 chmod -R go-w /opt/homebrew/share
 brew autoupdate delete
 brew autoupdate start 12h --upgrade --cleanup --immediate --sudo
-link_config "$HOME/Library/CloudStorage/Box-Box/" "$HOME/Box"
-link_config "/opt/zerobrew/bin/podman" "/opt/zerobrew/bin/docker"
+box="$HOME/Library/CloudStorage/Box-Box/"
+[ -d "$HOME/Box" ] || [ "$(readlink "$HOME/Box" 2>/dev/null)" = "$box" ] || ln -snvi "$box" "$HOME/Box"
+bin="/opt/zerobrew/bin"
+[ -d "$bin/docker" ] || [ "$(readlink "$bin/docker" 2>/dev/null)" = "$bin/podman" ] || ln -snvi "$bin/podman" "$bin/docker"
 
 label=local.dotfiles.podman
 src="$repo/launchd/$label.plist" dst="$HOME/Library/LaunchAgents/$label.plist"
