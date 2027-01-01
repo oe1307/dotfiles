@@ -68,7 +68,7 @@ if [ "$(uname)" = "Darwin" ]; then
     done
 
     label=local.dotfiles.podman
-    src="$HOME/dotfiles/launchd/$label.plist" dst="$HOME/Library/LaunchAgents/$label.plist"
+    src="$HOME/dotfiles/config/podman/$label.plist" dst="$HOME/Library/LaunchAgents/$label.plist"
     domain="gui/$(id -u)"
     plutil -lint "$src" && mkdir -p "${dst%/*}" || exit 0
     [ ! -L "$dst" ] && { [ ! -e "$dst" ] || [ -f "$dst" ]; } || exit 0
