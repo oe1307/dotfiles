@@ -6,8 +6,13 @@ ln -snvf "$HOME/dotfiles/shell/bashrc" "$HOME/.bashrc"
 ln -snvf "$HOME/dotfiles/shell/profile" "$HOME/.profile"
 ln -snvf "$HOME/dotfiles/shell/hushlogin" "$HOME/.hushlogin"
 mkdir -p "$config"
-for file in "$HOME/dotfiles"/config/*; do
-    ln -snvf "$file" "$config/${file##*/}"
+for file in "$repo"/config/*; do
+    dst="$config/${file##*/}"
+    if [ -d "$dst" ] && [ ! -L "$dst" ]; then
+        [ ! -e "$dst.bak" ] && [ ! -L "$dst.bak" ] || continue
+        mv "$dst" "$dst.bak" || exit 1
+    fi
+    ln -snvf "$file" "$dst"
 done
 
 # macOS settings
