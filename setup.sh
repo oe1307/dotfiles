@@ -5,9 +5,9 @@ ln -snvf "$HOME/dotfiles/shell/zshrc" "$HOME/.zshrc"
 ln -snvf "$HOME/dotfiles/shell/bashrc" "$HOME/.bashrc"
 ln -snvf "$HOME/dotfiles/shell/profile" "$HOME/.profile"
 ln -snvf "$HOME/dotfiles/shell/hushlogin" "$HOME/.hushlogin"
-mkdir -p "$HOME/.config"
-for file in $(ls "$HOME/dotfiles/config"); do
-    ln -snvf "$HOME/dotfiles/config/$file" "$HOME/.config/$file"
+mkdir -p "$config"
+for file in "$HOME/dotfiles"/config/*; do
+    ln -snvf "$file" "$config/${file##*/}"
 done
 
 # macOS settings
@@ -43,8 +43,8 @@ if [ "$(uname)" = "Darwin" ]; then
     # ln -snvf "/opt/zerobrew/bin/podman" "/opt/zerobrew/bin/docker"
 
     clangd="$HOME/Library/Preferences/clangd/config.yaml"
-    [ -f "$config/clangd/config.yaml" ] && [ ! -e "$clangd" ] && [ ! -L "$clangd" ] &&
-        mkdir -p "${clangd%/*}" && ln -s "$config/clangd/config.yaml" "$clangd"
+    [ -f "$HOME/.config/clangd/config.yaml" ] && [ ! -e "$clangd" ] && [ ! -L "$clangd" ] &&
+        mkdir -p "${clangd%/*}" && ln -s "$HOME/.config/clangd/config.yaml" "$clangd"
 
     box="$HOME/Library/CloudStorage/Box-Box/"
     [ -d "$HOME/Box" ] || [ "$(readlink "$HOME/Box" 2>/dev/null)" = "$box" ] || ln -snvi "$box" "$HOME/Box"
@@ -63,7 +63,7 @@ if [ "$(uname)" = "Darwin" ]; then
     done
 
     label=local.dotfiles.podman
-    src="$repo/launchd/$label.plist" dst="$HOME/Library/LaunchAgents/$label.plist"
+    src="$HOME/dotfiles/launchd/$label.plist" dst="$HOME/Library/LaunchAgents/$label.plist"
     domain="gui/$(id -u)"
     plutil -lint "$src" && mkdir -p "${dst%/*}" || exit 0
     [ ! -L "$dst" ] && { [ ! -e "$dst" ] || [ -f "$dst" ]; } || exit 0
@@ -79,11 +79,8 @@ elif [ -n "${WSL_DISTRO_NAME:-}" ]; then
     bin="$HOME/.local/share/zerobrew/prefix/bin"
     [ -d "$bin/docker" ] || [ "$(readlink "$bin/docker" 2>/dev/null)" = "$bin/podman" ] || ln -snvi "$bin/podman" "$bin/docker"
 
-    home=$(powershell.exe -NoLogo -NoProfile -NonInteractive -Command \
-        '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); [Console]::WriteLine($HOME)')
-    home=$(printf '%s' "$home" | tr -d '\r')
-    win=$(wslpath -u "${home:?Missing Windows home}")
-    case "$win" in /*) [ -d "$win" ] || exit 1 ;; *) exit 1 ;; esac
-    install_tree "$repo/config" "$win/.config" copy
-
+    home=$(powershell.exe -NoProfile -Command '$HOME' | tr -d '\r')
+    win=$(wslpath -u "${home:?}")
+    mkdir -p "$win/.config"
+    cp -Rf "$repo/config/." "$win/.config/"
 fi
